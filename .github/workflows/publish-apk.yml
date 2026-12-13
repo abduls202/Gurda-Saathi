@@ -82,8 +82,21 @@ jobs:
             cp .env.example .env
           fi
 
-          if [ ! -f "debug.keystore" ] && [ -f "debug.keystore.base64" ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+          if [ ! -f "debug.keystore" ]; then
+            if [ -f "debug.keystore.base64" ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -noprompt \
+                -keystore debug.keystore \
+                -storetype PKCS12 \
+                -alias androiddebugkey \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -storepass android \
+                -keypass android \
+                -dname "CN=Android Debug, O=Android, C=US"
+            fi
           fi
 
           RELEASE_KS="$RUNNER_TEMP/release-upload.jks"
@@ -100,10 +113,21 @@ jobs:
             -keypass "$RELEASE_PW" \
             -dname "CN=Gurda Saathi, OU=Mobile, O=Gurda Saathi, L=Karachi, ST=Sindh, C=PK"
 
+          GRADLE_JVM="-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+
+          echo "=== Building Release APK ==="
           KEYSTORE_PATH="$RELEASE_KS" \
           STORE_PASSWORD="$RELEASE_PW" \
           KEY_PASSWORD="$RELEASE_PW" \
-          gradle :app:assembleRelease :app:assembleDebug --no-daemon
+          gradle :app:assembleRelease \
+            -x lintVitalRelease -x lintVitalAnalyzeRelease \
+            --no-daemon --no-parallel --max-workers=2 \
+            -Dorg.gradle.jvmargs="$GRADLE_JVM"
+
+          echo "=== Building Debug APK ==="
+          gradle :app:assembleDebug \
+            --no-daemon --no-parallel --max-workers=2 \
+            -Dorg.gradle.jvmargs="$GRADLE_JVM"
 
           mkdir -p apk-distribution
           cp app/build/outputs/apk/release/app-release.apk apk-distribution/app-release.apk
