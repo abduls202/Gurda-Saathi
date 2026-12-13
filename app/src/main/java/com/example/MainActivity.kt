@@ -1,0 +1,435 @@
+package com.example
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.audio.ChimePlayer
+import com.example.notifications.NotificationHelper
+import com.example.security.BiometricAvailability
+import com.example.security.BiometricHelper
+import com.example.ui.GurdaViewModel
+import com.example.ui.UiEvent
+import com.example.ui.screens.BiometricLockScreen
+import com.example.ui.screens.BudgetScreen
+import com.example.ui.screens.CareHubScreen
+import com.example.ui.screens.ComfortScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.OcrScannerScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.StartupSplashScreen
+import com.example.ui.theme.GurdaSaathiTheme
+
+private enum class MainTab(
+    val route: String,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+) {
+    HOME("home", R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home),
+    CARE("care", R.string.nav_care, Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder),
+    SCAN("scan", R.string.nav_scan, Icons.Filled.DocumentScanner, Icons.Outlined.DocumentScanner),
+    COMFORT("comfort", R.string.nav_comfort, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
+    BUDGET("budget", R.string.nav_budget, Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
+}
+
+class MainActivity : FragmentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        NotificationHelper.createChannels(this)
+
+        val initialCareTab = if (intent?.getStringExtra("navigate_tab") == "care_medicines") 1 else 0
+        val startOnCare = intent?.getStringExtra("navigate_tab") == "care_medicines"
+
+        setContent {
+            val vm: GurdaViewModel = viewModel()
+            val settings by vm.settings.collectAsStateWithLifecycle()
+
+            GurdaSaathiTheme(themeMode = settings.themeMode) {
+                GurdaSaathiRoot(
+                    activity = this,
+                    viewModel = vm,
+                    startOnCare = startOnCare,
+                    initialCareTab = initialCareTab,
+                )
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        ChimePlayer.release()
+        super.onDestroy()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GurdaSaathiRoot(
+    activity: FragmentActivity,
+    viewModel: GurdaViewModel,
+    startOnCare: Boolean,
+    initialCareTab: Int,
+) {
+    val context = LocalContext.current
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val todayFluids by viewModel.todayFluids.collectAsStateWithLifecycle()
+    val allFluids by viewModel.allFluids.collectAsStateWithLifecycle()
+    val medicines by viewModel.medicines.collectAsStateWithLifecycle()
+    val labs by viewModel.labs.collectAsStateWithLifecycle()
+    val sessions by viewModel.dialysisSessions.collectAsStateWithLifecycle()
+    val history by viewModel.medicalHistory.collectAsStateWithLifecycle()
+    val expenses by viewModel.expenses.collectAsStateWithLifecycle()
+
+    var showSplash by rememberSaveable { mutableStateOf(true) }
+    var startupChimePlayed by rememberSaveable { mutableStateOf(false) }
+    var isUnlocked by rememberSaveable { mutableStateOf(false) }
+    var biometricError by remember { mutableStateOf<String?>(null) }
+
+    var activeTab by rememberSaveable {
+        mutableStateOf(if (startOnCare) MainTab.CARE else MainTab.HOME)
+    }
+    var careTabIndex by rememberSaveable { mutableIntStateOf(initialCareTab) }
+    var showingSettings by rememberSaveable { mutableStateOf(false) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { _ -> }
+
+    // Play balanced heavenly startup chime once on startup
+    LaunchedEffect(showSplash, settings.startupChimeEnabled) {
+        if (showSplash && !startupChimePlayed) {
+            startupChimePlayed = true
+            if (settings.startupChimeEnabled) {
+                ChimePlayer.playStartupChime(context, settings.chimeVolume)
+            }
+        }
+    }
+
+    // Request POST_NOTIFICATIONS cleanly once splash completes
+    LaunchedEffect(showSplash) {
+        if (!showSplash && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    // Collect ViewModel one-shot UI events (Snackbars & PDF sharing)
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is UiEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
+                is UiEvent.SharePdf -> {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_STREAM, event.uri)
+                        putExtra(Intent.EXTRA_SUBJECT, "Gurda Saathi Clinical Report")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Share Clinical PDF Report"))
+                }
+            }
+        }
+    }
+
+    if (showSplash) {
+        StartupSplashScreen(
+            onFinished = {
+                showSplash = false
+                if (!settings.fingerprintLockEnabled ||
+                    BiometricHelper.checkAvailability(context) != BiometricAvailability.AVAILABLE
+                ) {
+                    isUnlocked = true
+                }
+            }
+        )
+        return
+    }
+
+    val requiresLock = settings.fingerprintLockEnabled &&
+        !isUnlocked &&
+        BiometricHelper.checkAvailability(context) == BiometricAvailability.AVAILABLE
+
+    if (requiresLock) {
+        val triggerPrompt = {
+            biometricError = null
+            BiometricHelper.authenticate(
+                activity = activity,
+                title = context.getString(R.string.biometric_prompt_title),
+                subtitle = context.getString(R.string.biometric_prompt_subtitle),
+                onSuccess = { isUnlocked = true },
+                onError = { err -> biometricError = err },
+            )
+        }
+        LaunchedEffect(Unit) { triggerPrompt() }
+        BiometricLockScreen(
+            errorMessage = biometricError,
+            onRequestUnlock = triggerPrompt,
+        )
+        return
+    }
+
+    if (showingSettings) {
+        BackHandler { showingSettings = false }
+    } else if (activeTab != MainTab.HOME) {
+        BackHandler { activeTab = MainTab.HOME }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 600.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            topBar = {
+                CenterAlignedTopAppBar(
+                    title = {
+                        Text(
+                            text = if (showingSettings) stringResource(R.string.action_settings)
+                            else stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    },
+                    navigationIcon = {
+                        if (showingSettings) {
+                            IconButton(
+                                onClick = { showingSettings = false },
+                                modifier = Modifier.testTag("settings_back_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        if (!showingSettings) {
+                            IconButton(
+                                onClick = { viewModel.exportClinicalPdf() },
+                                modifier = Modifier.testTag("topbar_export_pdf_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PictureAsPdf,
+                                    contentDescription = stringResource(R.string.action_export_pdf),
+                                )
+                            }
+                            IconButton(
+                                onClick = { showingSettings = true },
+                                modifier = Modifier.testTag("topbar_settings_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = stringResource(R.string.action_settings),
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                )
+            },
+            bottomBar = {
+                if (!useRail && !showingSettings) {
+                    NavigationBar {
+                        MainTab.entries.forEach { tab ->
+                            val selected = activeTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { activeTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes),
+                                    )
+                                },
+                                label = { Text(stringResource(tab.labelRes), maxLines = 1) },
+                                modifier = Modifier.testTag("bottom_nav_${tab.route}"),
+                            )
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (useRail && !showingSettings) {
+                    NavigationRail {
+                        MainTab.entries.forEach { tab ->
+                            val selected = activeTab == tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { activeTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes),
+                                    )
+                                },
+                                label = { Text(stringResource(tab.labelRes)) },
+                                modifier = Modifier.testTag("rail_nav_${tab.route}"),
+                            )
+                        }
+                    }
+                }
+
+                if (showingSettings) {
+                    SettingsScreen(
+                        settings = settings,
+                        onSetFingerprintLock = viewModel::setFingerprintLockEnabled,
+                        onSetStartupChime = viewModel::setStartupChimeEnabled,
+                        onSetNotificationChime = viewModel::setNotificationChimeEnabled,
+                        onSetChimeVolume = viewModel::setChimeVolume,
+                        onTestStartupChime = viewModel::testStartupChime,
+                        onTestNotificationChime = viewModel::testNotificationChime,
+                        onSetFluidLimit = viewModel::setDailyFluidLimit,
+                        onSetHydrationReminder = viewModel::setHydrationReminder,
+                        onSetMonthlyBudget = viewModel::setMonthlyBudget,
+                        onSetCurrency = viewModel::setCurrencyCode,
+                        onSetThemeMode = viewModel::setThemeMode,
+                        onExportPdf = viewModel::exportClinicalPdf,
+                        onExportBackup = viewModel::writeBackupToUri,
+                        onRestoreBackup = viewModel::restoreBackupFromUri,
+                    )
+                } else {
+                    when (activeTab) {
+                        MainTab.HOME -> HomeScreen(
+                            settings = settings,
+                            todayFluids = todayFluids,
+                            medicines = medicines,
+                            labs = labs,
+                            sessions = sessions,
+                            history = history,
+                            expenses = expenses,
+                            onQuickAddFluid = { ml, type -> viewModel.addFluid(ml, type) },
+                            onMarkMedicineTaken = viewModel::markMedicineTakenToday,
+                            onOpenFluids = {
+                                careTabIndex = 0
+                                activeTab = MainTab.CARE
+                            },
+                            onOpenMedicines = {
+                                careTabIndex = 1
+                                activeTab = MainTab.CARE
+                            },
+                            onOpenLabs = {
+                                careTabIndex = 2
+                                activeTab = MainTab.CARE
+                            },
+                            onOpenScanner = { activeTab = MainTab.SCAN },
+                            onOpenComfort = { activeTab = MainTab.COMFORT },
+                            onOpenBudget = { activeTab = MainTab.BUDGET },
+                            onExportPdf = viewModel::exportClinicalPdf,
+                        )
+
+                        MainTab.CARE -> CareHubScreen(
+                            selectedTab = careTabIndex,
+                            onSelectTab = { careTabIndex = it },
+                            settings = settings,
+                            todayFluids = todayFluids,
+                            allFluids = allFluids,
+                            medicines = medicines,
+                            labs = labs,
+                            history = history,
+                            onAddFluid = viewModel::addFluid,
+                            onDeleteFluid = viewModel::deleteFluid,
+                            onSaveMedicine = viewModel::saveMedicine,
+                            onMarkMedicineTaken = viewModel::markMedicineTakenToday,
+                            onToggleMedicineReminder = viewModel::toggleMedicineReminder,
+                            onDeleteMedicine = viewModel::deleteMedicine,
+                            onTestChime = viewModel::testNotificationChime,
+                            onAddLabResult = viewModel::addLabResult,
+                            onDeleteLabResult = viewModel::deleteLabResult,
+                            onSaveMedicalHistory = viewModel::saveMedicalHistory,
+                            onExportPdf = viewModel::exportClinicalPdf,
+                        )
+
+                        MainTab.SCAN -> OcrScannerScreen(
+                            sessions = sessions,
+                            chimeVolume = settings.chimeVolume,
+                            onSaveSession = viewModel::addDialysisSession,
+                            onDeleteSession = viewModel::deleteDialysisSession,
+                        )
+
+                        MainTab.COMFORT -> ComfortScreen()
+
+                        MainTab.BUDGET -> BudgetScreen(
+                            expenses = expenses,
+                            settings = settings,
+                            onAddExpense = viewModel::addExpense,
+                            onDeleteExpense = viewModel::deleteExpense,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

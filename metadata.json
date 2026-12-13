@@ -1,0 +1,6 @@
+{
+  "name": "Gurda Saathi",
+  "description": "Material 3 kidney care and dialysis companion for tracking daily fluids, medications with chimes, lab results, Fresenius dialysis machine OCR scanning, medical history PDFs, expenses, and spiritual comfort.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
