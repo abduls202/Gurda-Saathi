@@ -12,12 +12,14 @@ import com.example.data.local.GurdaSaathiDatabase
 import com.example.data.local.LabResultEntity
 import com.example.data.local.MedicalHistoryEntity
 import com.example.data.local.MedicineEntity
+import com.example.data.local.SavingsEntryEntity
 import com.example.data.preferences.AppSettings
 import com.example.data.preferences.SettingsPreferences
 import com.example.data.repository.GurdaRepository
 import com.example.export.PdfReportGenerator
 import com.example.notifications.MedicineAlarmScheduler
 import com.example.notifications.NotificationHelper
+import com.example.security.PinSecurityHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -82,6 +84,12 @@ class GurdaViewModel(
     )
 
     val expenses: StateFlow<List<ExpenseEntity>> = repository.observeExpenses().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList(),
+    )
+
+    val savingsEntries: StateFlow<List<SavingsEntryEntity>> = repository.observeSavings().stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList(),
@@ -177,7 +185,7 @@ class GurdaViewModel(
         }
     }
 
-    // Expenses
+    // Expenses & Savings
     fun addExpense(expense: ExpenseEntity) {
         viewModelScope.launch {
             repository.addExpense(expense)
@@ -191,6 +199,19 @@ class GurdaViewModel(
         }
     }
 
+    fun addSavingsEntry(entry: SavingsEntryEntity) {
+        viewModelScope.launch {
+            repository.addSavingsEntry(entry)
+            _events.emit(UiEvent.ShowMessage("Saved to ${entry.cycleType.lowercase()} savings jar"))
+        }
+    }
+
+    fun deleteSavingsEntry(id: Long) {
+        viewModelScope.launch {
+            repository.deleteSavingsEntry(id)
+        }
+    }
+
     // Settings
     fun setDailyFluidLimit(limitMl: Int) {
         viewModelScope.launch { prefs.setDailyFluidLimit(limitMl) }
@@ -198,6 +219,13 @@ class GurdaViewModel(
 
     fun setMonthlyBudget(amount: Double) {
         viewModelScope.launch { prefs.setMonthlyBudget(amount) }
+    }
+
+    fun setAllowanceConfig(cycle: String, amount: Double, nextAllowanceMillis: Long) {
+        viewModelScope.launch {
+            prefs.setAllowanceConfig(cycle, amount, nextAllowanceMillis)
+            _events.emit(UiEvent.ShowMessage("Updated ${cycle.lowercase()} allowance"))
+        }
     }
 
     fun setCurrencyCode(code: String) {
@@ -210,6 +238,33 @@ class GurdaViewModel(
 
     fun setFingerprintLockEnabled(enabled: Boolean) {
         viewModelScope.launch { prefs.setFingerprintLockEnabled(enabled) }
+    }
+
+    fun setPinCode(pin: String) {
+        viewModelScope.launch {
+            prefs.setPinCode(pin)
+            _events.emit(UiEvent.ShowMessage("App PIN code saved and enabled"))
+        }
+    }
+
+    fun setPinLockEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefs.setPinLockEnabled(enabled) }
+    }
+
+    fun clearPinCode() {
+        viewModelScope.launch {
+            prefs.clearPinCode()
+            _events.emit(UiEvent.ShowMessage("App PIN removed"))
+        }
+    }
+
+    fun verifyPin(pin: String): Boolean {
+        val current = settings.value
+        return PinSecurityHelper.verifyPin(
+            pin = pin,
+            salt = current.pinSalt,
+            expectedHash = current.pinHash,
+        )
     }
 
     fun setStartupChimeEnabled(enabled: Boolean) {

@@ -25,16 +25,20 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,6 +46,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.preferences.AppSettings
 import com.example.notifications.MedicineAlarmScheduler
@@ -65,6 +71,10 @@ import java.util.Locale
 fun SettingsScreen(
     settings: AppSettings,
     onSetFingerprintLock: (Boolean) -> Unit,
+    onSetPinCode: (String) -> Unit,
+    onSetPinLockEnabled: (Boolean) -> Unit,
+    onClearPinCode: () -> Unit,
+    onLockNow: () -> Unit,
     onSetStartupChime: (Boolean) -> Unit,
     onSetNotificationChime: (Boolean) -> Unit,
     onSetChimeVolume: (Float) -> Unit,
@@ -83,6 +93,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val biometricStatus = remember { BiometricHelper.checkAvailability(context) }
     val canExactAlarms = remember { MedicineAlarmScheduler.canScheduleExactAlarms(context) }
+    var showPinSetupDialog by remember { mutableStateOf(false) }
 
     var fluidLimitInput by remember(settings.dailyFluidLimitMl) {
         mutableStateOf(settings.dailyFluidLimitMl.toString())
@@ -112,21 +123,21 @@ fun SettingsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // 1. Security & Fingerprint Lock
+        // 1. Security: Fingerprint & PIN App Lock
         item {
-            SettingsCard(title = "Privacy & Fingerprint Lock", icon = Icons.Default.Fingerprint) {
+            SettingsCard(title = "App Lock (Fingerprint & PIN)", icon = Icons.Default.Fingerprint) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Require Fingerprint / Biometric on Startup", style = MaterialTheme.typography.titleSmall)
+                        Text("Unlock with Fingerprint / Biometrics", style = MaterialTheme.typography.titleSmall)
                         Text(
                             text = when (biometricStatus) {
-                                BiometricAvailability.AVAILABLE -> "Biometric security is ready on this device"
-                                BiometricAvailability.NONE_ENROLLED -> "Enroll a fingerprint or screen lock in Android Settings first"
-                                BiometricAvailability.UNAVAILABLE -> "Biometric hardware unavailable on this device"
+                                BiometricAvailability.AVAILABLE -> "Fingerprint / biometric security is ready"
+                                BiometricAvailability.NONE_ENROLLED -> "No fingerprint enrolled in Android Settings (you can still use an App PIN below)"
+                                BiometricAvailability.UNAVAILABLE -> "Biometric sensor unavailable (use App PIN below)"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -138,6 +149,90 @@ fun SettingsScreen(
                         onCheckedChange = onSetFingerprintLock,
                         modifier = Modifier.testTag("settings_fingerprint_switch"),
                     )
+                }
+
+                if (biometricStatus == BiometricAvailability.NONE_ENROLLED) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Enroll Fingerprint in Android Settings")
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Lock App with PIN Code", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = if (settings.hasPinConfigured) {
+                                "${settings.pinLength}-digit PIN code is set"
+                            } else {
+                                "Set a 4–6 digit PIN to lock & unlock anytime"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = settings.pinLockEnabled && settings.hasPinConfigured,
+                        onCheckedChange = { wantEnable ->
+                            if (wantEnable && !settings.hasPinConfigured) {
+                                showPinSetupDialog = true
+                            } else {
+                                onSetPinLockEnabled(wantEnable)
+                            }
+                        },
+                        modifier = Modifier.testTag("settings_pin_switch"),
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = { showPinSetupDialog = true },
+                        modifier = Modifier.weight(1f).testTag("settings_set_pin_button"),
+                    ) {
+                        Icon(Icons.Default.Pin, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (settings.hasPinConfigured) "Change PIN" else "Set PIN Code")
+                    }
+                    if (settings.hasPinConfigured) {
+                        OutlinedButton(
+                            onClick = onClearPinCode,
+                            modifier = Modifier.weight(1f).testTag("settings_clear_pin_button"),
+                        ) {
+                            Text("Remove PIN")
+                        }
+                    }
+                }
+
+                val canLockNow = (settings.pinLockEnabled && settings.hasPinConfigured) ||
+                    (settings.fingerprintLockEnabled && biometricStatus == BiometricAvailability.AVAILABLE)
+                if (canLockNow) {
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = onLockNow,
+                        modifier = Modifier.fillMaxWidth().testTag("settings_lock_now_button"),
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Lock App Now")
+                    }
                 }
             }
         }
@@ -371,6 +466,86 @@ fun SettingsScreen(
             }
         }
     }
+
+    if (showPinSetupDialog) {
+        SetupPinDialog(
+            onDismiss = { showPinSetupDialog = false },
+            onSave = { newPin ->
+                onSetPinCode(newPin)
+                showPinSetupDialog = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun SetupPinDialog(
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var pin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Set App PIN Code") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Enter a 4 to 6 digit PIN code. You can unlock Gurda Saathi with this PIN or Fingerprint.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = {
+                        errorText = null
+                        if (it.length <= 6) pin = it.filter { ch -> ch.isDigit() }
+                    },
+                    label = { Text("New PIN (4–6 digits)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("pin_setup_input"),
+                )
+                OutlinedTextField(
+                    value = confirmPin,
+                    onValueChange = {
+                        errorText = null
+                        if (it.length <= 6) confirmPin = it.filter { ch -> ch.isDigit() }
+                    },
+                    label = { Text("Confirm PIN") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("pin_confirm_input"),
+                )
+                if (!errorText.isNullOrBlank()) {
+                    Text(
+                        text = errorText!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        pin.length !in 4..6 -> errorText = "PIN must be 4 to 6 digits."
+                        pin != confirmPin -> errorText = "PINs do not match."
+                        else -> onSave(pin)
+                    }
+                },
+                modifier = Modifier.testTag("pin_save_button"),
+            ) { Text("Save PIN") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable

@@ -7,6 +7,7 @@ import com.example.data.local.GurdaSaathiDatabase
 import com.example.data.local.LabResultEntity
 import com.example.data.local.MedicalHistoryEntity
 import com.example.data.local.MedicineEntity
+import com.example.data.local.SavingsEntryEntity
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,6 +23,7 @@ class GurdaRepository(private val db: GurdaSaathiDatabase) {
     private val dialysisDao = db.dialysisSessionDao()
     private val historyDao = db.medicalHistoryDao()
     private val expenseDao = db.expenseDao()
+    private val savingsDao = db.savingsDao()
 
     fun observeTodayFluids(): Flow<List<FluidEntryEntity>> {
         val (start, end) = todayRangeMillis()
@@ -34,6 +36,7 @@ class GurdaRepository(private val db: GurdaSaathiDatabase) {
     fun observeDialysisSessions(): Flow<List<DialysisSessionEntity>> = dialysisDao.observeAll()
     fun observeMedicalHistory(): Flow<MedicalHistoryEntity?> = historyDao.observe()
     fun observeExpenses(): Flow<List<ExpenseEntity>> = expenseDao.observeAll()
+    fun observeSavings(): Flow<List<SavingsEntryEntity>> = savingsDao.observeAll()
 
     suspend fun addFluidEntry(amountMl: Int, beverageType: String, notes: String = ""): Long {
         return fluidDao.insert(
@@ -69,6 +72,9 @@ class GurdaRepository(private val db: GurdaSaathiDatabase) {
     suspend fun addExpense(expense: ExpenseEntity): Long = expenseDao.insert(expense)
     suspend fun deleteExpense(id: Long) = expenseDao.deleteById(id)
 
+    suspend fun addSavingsEntry(entry: SavingsEntryEntity): Long = savingsDao.insert(entry)
+    suspend fun deleteSavingsEntry(id: Long) = savingsDao.deleteById(id)
+
     suspend fun getFullReportData(): FullReportSnapshot {
         return FullReportSnapshot(
             history = historyDao.getSnapshot(),
@@ -77,6 +83,7 @@ class GurdaRepository(private val db: GurdaSaathiDatabase) {
             labs = labDao.getAllSnapshot(),
             dialysisSessions = dialysisDao.getAllSnapshot(),
             expenses = expenseDao.getAllSnapshot(),
+            savingsEntries = savingsDao.getAllSnapshot(),
         )
     }
 
@@ -192,6 +199,18 @@ class GurdaRepository(private val db: GurdaSaathiDatabase) {
                     put("amount", e.amount)
                     put("dateMillis", e.dateMillis)
                     put("notes", e.notes)
+                })
+            }
+        })
+
+        root.put("savingsEntries", JSONArray().apply {
+            snapshot.savingsEntries.forEach { s ->
+                put(JSONObject().apply {
+                    put("title", s.title)
+                    put("amount", s.amount)
+                    put("cycleType", s.cycleType)
+                    put("dateMillis", s.dateMillis)
+                    put("notes", s.notes)
                 })
             }
         })
@@ -341,6 +360,23 @@ class GurdaRepository(private val db: GurdaSaathiDatabase) {
             }
         }
 
+        root.optJSONArray("savingsEntries")?.let { arr ->
+            savingsDao.clearAll()
+            for (i in 0 until arr.length()) {
+                val s = arr.getJSONObject(i)
+                savingsDao.insert(
+                    SavingsEntryEntity(
+                        title = s.optString("title"),
+                        amount = s.optDouble("amount"),
+                        cycleType = s.optString("cycleType", "WEEKLY"),
+                        dateMillis = s.optLong("dateMillis", System.currentTimeMillis()),
+                        notes = s.optString("notes"),
+                    )
+                )
+                restoredCount++
+            }
+        }
+
         return restoredCount
     }
 
@@ -369,4 +405,5 @@ data class FullReportSnapshot(
     val labs: List<LabResultEntity>,
     val dialysisSessions: List<DialysisSessionEntity>,
     val expenses: List<ExpenseEntity>,
+    val savingsEntries: List<SavingsEntryEntity> = emptyList(),
 )

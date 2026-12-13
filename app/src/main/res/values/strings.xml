@@ -14,4 +14,10 @@
     <string name="notification_channel_medicine_desc">Scheduled medicine dose reminders with heavenly chime</string>
     <string name="notification_channel_fluid_name">Fluid &amp; Dialysis Reminders</string>
     <string name="notification_channel_fluid_desc">Hydration check-ins and dialysis session alerts</string>
+    <!-- AdMob Configuration -->
+    <string name="admob_app_id" translatable="false">ca-app-pub-4728028919040834~7180582360</string>
+    <!-- Production Banner Ad Unit ID -->
+    <string name="admob_banner_ad_unit_id" translatable="false">ca-app-pub-4728028919040834/4556795168</string>
+    <!-- Production Interstitial Ad Unit ID -->
+    <string name="admob_interstitial_ad_unit_id" translatable="false">ca-app-pub-4728028919040834/5661672470</string>
 </resources>

@@ -11,12 +11,19 @@ enum class MedicineCategory(val label: String, val unitHint: String) {
 
 enum class ExpenseCategory(val label: String) {
     DIALYSIS("Dialysis Session"),
+    FOOD("Food & Meals"),
     MEDICINE("Medicines"),
     LAB_TEST("Lab Tests"),
     DOCTOR_VISIT("Doctor Visit"),
     TRANSPORT("Transport"),
     ACCESS_CARE("Access & Supplies"),
     OTHER("Other"),
+}
+
+enum class AllowanceCycle(val label: String, val defaultDays: Int) {
+    WEEKLY("Weekly", 7),
+    MONTHLY("Monthly", 30),
+    YEARLY("Yearly", 365),
 }
 
 @Entity(tableName = "fluid_entries")
@@ -114,6 +121,16 @@ data class ExpenseEntity(
     val title: String,
     val category: String = ExpenseCategory.DIALYSIS.name,
     val amount: Double,
+    val dateMillis: Long = System.currentTimeMillis(),
+    val notes: String = "",
+)
+
+@Entity(tableName = "savings_entries")
+data class SavingsEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val amount: Double,
+    val cycleType: String = "WEEKLY",
     val dateMillis: Long = System.currentTimeMillis(),
     val notes: String = "",
 )

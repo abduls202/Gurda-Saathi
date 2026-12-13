@@ -169,9 +169,17 @@ fun StartupSplashScreen(
 
 @Composable
 fun BiometricLockScreen(
+    hasPinConfigured: Boolean,
+    pinLength: Int,
+    hasBiometricAvailable: Boolean,
     errorMessage: String?,
-    onRequestUnlock: () -> Unit,
+    onVerifyPin: (String) -> Boolean,
+    onRequestFingerprint: () -> Unit,
 ) {
+    var enteredPin by remember { mutableStateOf("") }
+    var localError by remember { mutableStateOf<String?>(null) }
+    val displayError = localError ?: errorMessage
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -185,17 +193,17 @@ fun BiometricLockScreen(
                 )
             )
             .systemBarsPadding()
-            .padding(24.dp),
+            .padding(20.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = 4.dp),
         ) {
             Column(
-                modifier = Modifier.padding(28.dp),
+                modifier = Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Image(
@@ -203,56 +211,155 @@ fun BiometricLockScreen(
                     contentDescription = "Gurda Saathi logo",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(20.dp)),
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(18.dp)),
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 Icon(
                     imageVector = Icons.Default.Lock,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(24.dp),
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.biometric_prompt_title),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = stringResource(R.string.biometric_prompt_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = if (hasPinConfigured && hasBiometricAvailable) {
+                        "Enter your PIN code or use fingerprint to unlock"
+                    } else if (hasPinConfigured) {
+                        "Enter your ${pinLength}-digit PIN code to unlock"
+                    } else {
+                        stringResource(R.string.biometric_prompt_subtitle)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                if (!errorMessage.isNullOrBlank()) {
-                    Spacer(Modifier.height(12.dp))
+
+                if (!displayError.isNullOrBlank()) {
+                    Spacer(Modifier.height(10.dp))
                     Text(
-                        text = errorMessage,
+                        text = displayError,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         textAlign = TextAlign.Center,
                     )
                 }
-                Spacer(Modifier.height(22.dp))
-                Button(
-                    onClick = onRequestUnlock,
-                    modifier = Modifier
-                        .height(52.dp)
-                        .testTag("unlock_biometric_button"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Fingerprint,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
+
+                if (hasPinConfigured) {
+                    Spacer(Modifier.height(16.dp))
+                    androidx.compose.foundation.layout.Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        repeat(pinLength.coerceIn(4, 6)) { index ->
+                            val filled = index < enteredPin.length
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (filled) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.outlineVariant
+                                    )
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+
+                    val appendDigit: (String) -> Unit = { digit ->
+                        localError = null
+                        if (enteredPin.length < pinLength) {
+                            val candidate = enteredPin + digit
+                            enteredPin = candidate
+                            if (candidate.length == pinLength) {
+                                val ok = onVerifyPin(candidate)
+                                if (!ok) {
+                                    localError = "Incorrect PIN code. Please try again."
+                                    enteredPin = ""
+                                }
+                            }
+                        }
+                    }
+
+                    val rows = listOf(
+                        listOf("1", "2", "3"),
+                        listOf("4", "5", "6"),
+                        listOf("7", "8", "9"),
+                        listOf("CLR", "0", "DEL"),
                     )
-                    Spacer(Modifier.size(8.dp))
-                    Text("Unlock with Fingerprint")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rows.forEach { row ->
+                            androidx.compose.foundation.layout.Row(
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                row.forEach { key ->
+                                    androidx.compose.material3.FilledTonalButton(
+                                        onClick = {
+                                            when (key) {
+                                                "CLR" -> {
+                                                    localError = null
+                                                    enteredPin = ""
+                                                }
+                                                "DEL" -> {
+                                                    localError = null
+                                                    if (enteredPin.isNotEmpty()) {
+                                                        enteredPin = enteredPin.dropLast(1)
+                                                    }
+                                                }
+                                                else -> appendDigit(key)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .size(width = 74.dp, height = 52.dp)
+                                            .testTag("pin_key_$key"),
+                                        shape = RoundedCornerShape(16.dp),
+                                    ) {
+                                        Text(
+                                            text = when (key) {
+                                                "CLR" -> "Clear"
+                                                "DEL" -> "⌫"
+                                                else -> key
+                                            },
+                                            style = if (key.length == 1) MaterialTheme.typography.titleMedium
+                                            else MaterialTheme.typography.labelMedium,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (hasBiometricAvailable) {
+                    Spacer(Modifier.height(18.dp))
+                    Button(
+                        onClick = {
+                            localError = null
+                            onRequestFingerprint()
+                        },
+                        modifier = Modifier
+                            .height(50.dp)
+                            .testTag("unlock_biometric_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Fingerprint,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Text("Unlock with Fingerprint")
+                    }
                 }
             }
         }

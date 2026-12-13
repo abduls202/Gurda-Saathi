@@ -11,9 +11,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.audio.ChimePlayer
 import com.example.notifications.NotificationHelper
@@ -68,6 +71,11 @@ import com.example.security.BiometricAvailability
 import com.example.security.BiometricHelper
 import com.example.ui.GurdaViewModel
 import com.example.ui.UiEvent
+import com.example.ui.components.AdMobAdaptiveBanner
+import com.example.ui.components.AdMobInterstitialManager
+import com.google.android.gms.ads.MobileAds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.example.ui.screens.BiometricLockScreen
 import com.example.ui.screens.BudgetScreen
 import com.example.ui.screens.CareHubScreen
@@ -96,6 +104,14 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         NotificationHelper.createChannels(this)
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                MobileAds.initialize(applicationContext) {
+                    AdMobInterstitialManager.preload(applicationContext)
+                }
+            }
+        }
 
         val initialCareTab = if (intent?.getStringExtra("navigate_tab") == "care_medicines") 1 else 0
         val startOnCare = intent?.getStringExtra("navigate_tab") == "care_medicines"
@@ -138,6 +154,7 @@ private fun GurdaSaathiRoot(
     val sessions by viewModel.dialysisSessions.collectAsStateWithLifecycle()
     val history by viewModel.medicalHistory.collectAsStateWithLifecycle()
     val expenses by viewModel.expenses.collectAsStateWithLifecycle()
+    val savingsEntries by viewModel.savingsEntries.collectAsStateWithLifecycle()
 
     var showSplash by rememberSaveable { mutableStateOf(true) }
     var startupChimePlayed by rememberSaveable { mutableStateOf(false) }
@@ -185,13 +202,18 @@ private fun GurdaSaathiRoot(
             when (event) {
                 is UiEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
                 is UiEvent.SharePdf -> {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/pdf"
-                        putExtra(Intent.EXTRA_STREAM, event.uri)
-                        putExtra(Intent.EXTRA_SUBJECT, "Gurda Saathi Clinical Report")
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    val launchShare = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/pdf"
+                            putExtra(Intent.EXTRA_STREAM, event.uri)
+                            putExtra(Intent.EXTRA_SUBJECT, "Gurda Saathi Clinical Report")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Share Clinical PDF Report"))
                     }
-                    context.startActivity(Intent.createChooser(shareIntent, "Share Clinical PDF Report"))
+                    AdMobInterstitialManager.showIfReady(activity) {
+                        launchShare()
+                    }
                 }
             }
         }
@@ -201,9 +223,10 @@ private fun GurdaSaathiRoot(
         StartupSplashScreen(
             onFinished = {
                 showSplash = false
-                if (!settings.fingerprintLockEnabled ||
-                    BiometricHelper.checkAvailability(context) != BiometricAvailability.AVAILABLE
-                ) {
+                val hasPinLock = settings.pinLockEnabled && settings.hasPinConfigured
+                val hasBioLock = settings.fingerprintLockEnabled &&
+                    BiometricHelper.checkAvailability(context) == BiometricAvailability.AVAILABLE
+                if (!hasPinLock && !hasBioLock) {
                     isUnlocked = true
                 }
             }
@@ -211,25 +234,42 @@ private fun GurdaSaathiRoot(
         return
     }
 
-    val requiresLock = settings.fingerprintLockEnabled &&
-        !isUnlocked &&
+    val hasPinLock = settings.pinLockEnabled && settings.hasPinConfigured
+    val hasBioLock = settings.fingerprintLockEnabled &&
         BiometricHelper.checkAvailability(context) == BiometricAvailability.AVAILABLE
+    val requiresLock = !isUnlocked && (hasPinLock || hasBioLock)
 
     if (requiresLock) {
         val triggerPrompt = {
-            biometricError = null
-            BiometricHelper.authenticate(
-                activity = activity,
-                title = context.getString(R.string.biometric_prompt_title),
-                subtitle = context.getString(R.string.biometric_prompt_subtitle),
-                onSuccess = { isUnlocked = true },
-                onError = { err -> biometricError = err },
-            )
+            if (hasBioLock) {
+                biometricError = null
+                BiometricHelper.authenticate(
+                    activity = activity,
+                    title = context.getString(R.string.biometric_prompt_title),
+                    subtitle = context.getString(R.string.biometric_prompt_subtitle),
+                    hasCustomPinFallback = hasPinLock,
+                    onSuccess = { isUnlocked = true },
+                    onError = { err -> biometricError = err },
+                )
+            }
         }
-        LaunchedEffect(Unit) { triggerPrompt() }
+        LaunchedEffect(hasBioLock) {
+            if (hasBioLock) triggerPrompt()
+        }
         BiometricLockScreen(
+            hasPinConfigured = hasPinLock,
+            pinLength = settings.pinLength,
+            hasBiometricAvailable = hasBioLock,
             errorMessage = biometricError,
-            onRequestUnlock = triggerPrompt,
+            onVerifyPin = { pin ->
+                val ok = viewModel.verifyPin(pin)
+                if (ok) {
+                    biometricError = null
+                    isUnlocked = true
+                }
+                ok
+            },
+            onRequestFingerprint = triggerPrompt,
         )
         return
     }
@@ -296,23 +336,35 @@ private fun GurdaSaathiRoot(
                 )
             },
             bottomBar = {
-                if (!useRail && !showingSettings) {
-                    NavigationBar {
-                        MainTab.entries.forEach { tab ->
-                            val selected = activeTab == tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { activeTab = tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes),
+                if (!showingSettings) {
+                    val showBanner = activeTab == MainTab.HOME ||
+                        activeTab == MainTab.CARE ||
+                        activeTab == MainTab.BUDGET
+                    if (!useRail) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (showBanner) {
+                                AdMobAdaptiveBanner()
+                            }
+                            NavigationBar {
+                                MainTab.entries.forEach { tab ->
+                                    val selected = activeTab == tab
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { activeTab = tab },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = stringResource(tab.labelRes),
+                                            )
+                                        },
+                                        label = { Text(stringResource(tab.labelRes), maxLines = 1) },
+                                        modifier = Modifier.testTag("bottom_nav_${tab.route}"),
                                     )
-                                },
-                                label = { Text(stringResource(tab.labelRes), maxLines = 1) },
-                                modifier = Modifier.testTag("bottom_nav_${tab.route}"),
-                            )
+                                }
+                            }
                         }
+                    } else if (showBanner) {
+                        AdMobAdaptiveBanner()
                     }
                 }
             },
@@ -346,6 +398,14 @@ private fun GurdaSaathiRoot(
                     SettingsScreen(
                         settings = settings,
                         onSetFingerprintLock = viewModel::setFingerprintLockEnabled,
+                        onSetPinCode = viewModel::setPinCode,
+                        onSetPinLockEnabled = viewModel::setPinLockEnabled,
+                        onClearPinCode = viewModel::clearPinCode,
+                        onLockNow = {
+                            biometricError = null
+                            isUnlocked = false
+                            showingSettings = false
+                        },
                         onSetStartupChime = viewModel::setStartupChimeEnabled,
                         onSetNotificationChime = viewModel::setNotificationChimeEnabled,
                         onSetChimeVolume = viewModel::setChimeVolume,
@@ -423,9 +483,13 @@ private fun GurdaSaathiRoot(
 
                         MainTab.BUDGET -> BudgetScreen(
                             expenses = expenses,
+                            savings = savingsEntries,
                             settings = settings,
                             onAddExpense = viewModel::addExpense,
                             onDeleteExpense = viewModel::deleteExpense,
+                            onAddSaving = viewModel::addSavingsEntry,
+                            onDeleteSaving = viewModel::deleteSavingsEntry,
+                            onSaveAllowanceConfig = viewModel::setAllowanceConfig,
                         )
                     }
                 }

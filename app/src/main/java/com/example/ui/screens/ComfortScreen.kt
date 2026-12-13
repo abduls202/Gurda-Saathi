@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -20,15 +25,20 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,15 +48,16 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -58,9 +69,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.spiritual.ComfortContent
+import com.example.data.spiritual.ComfortSyncRepository
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.BrandDeepTeal
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,8 +83,57 @@ fun ComfortScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var sectionIndex by remember { mutableIntStateOf(0) }
     val sections = listOf("Quranic Verses", "Prophets' Trials", "Healing Duas")
+    var syncState by remember { mutableStateOf(ComfortSyncRepository.loadCachedState(context)) }
+    val syncFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
+
+    fun triggerOnlineSync() {
+        if (syncState.isSyncing) return
+        scope.launch {
+            syncState = syncState.copy(isSyncing = true)
+            syncState = ComfortSyncRepository.syncOnlineContent(context)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (ComfortSyncRepository.isNetworkConnected(context)) {
+            triggerOnlineSync()
+        }
+    }
+
+    DisposableEffect(context) {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                scope.launch {
+                    syncState = syncState.copy(isSyncing = true, isOnline = true)
+                    syncState = ComfortSyncRepository.syncOnlineContent(context)
+                }
+            }
+
+            override fun onLost(network: Network) {
+                syncState = syncState.copy(
+                    isOnline = false,
+                    syncStatusMessage = "Offline • Showing cached verses & duas",
+                )
+            }
+        }
+        val registered = runCatching {
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm?.registerNetworkCallback(request, callback)
+            true
+        }.getOrDefault(false)
+
+        onDispose {
+            if (registered) {
+                runCatching { cm?.unregisterNetworkCallback(callback) }
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -142,9 +206,71 @@ fun ComfortScreen(
                 }
             }
 
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = if (syncState.isOnline) Icons.Default.CloudDone else Icons.Default.CloudOff,
+                                contentDescription = null,
+                                tint = if (syncState.isOnline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = syncState.syncStatusMessage,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                                if (syncState.lastSyncedMillis > 0L) {
+                                    Text(
+                                        text = "Updated ${syncFmt.format(Date(syncState.lastSyncedMillis))}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = { triggerOnlineSync() },
+                            enabled = !syncState.isSyncing,
+                            modifier = Modifier.testTag("comfort_refresh_button"),
+                        ) {
+                            if (syncState.isSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Refresh insights",
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (syncState.isSyncing) "Syncing" else "New Insights")
+                        }
+                    }
+                }
+            }
+
             when (sectionIndex) {
                 0 -> {
-                    items(ComfortContent.quranicVerses, key = { it.id }) { verse ->
+                    items(syncState.verses, key = { it.id }) { verse ->
                         Card(
                             shape = MaterialTheme.shapes.large,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -227,7 +353,7 @@ fun ComfortScreen(
                 }
 
                 1 -> {
-                    items(ComfortContent.prophetStories, key = { it.id }) { story ->
+                    items(syncState.stories, key = { it.id }) { story ->
                         var expanded by remember { mutableStateOf(true) }
                         Card(
                             shape = MaterialTheme.shapes.large,
@@ -321,7 +447,7 @@ fun ComfortScreen(
                 }
 
                 else -> {
-                    items(ComfortContent.healingDuas, key = { it.id }) { dua ->
+                    items(syncState.duas, key = { it.id }) { dua ->
                         Card(
                             shape = MaterialTheme.shapes.large,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

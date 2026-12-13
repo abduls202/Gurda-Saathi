@@ -123,3 +123,21 @@ interface ExpenseDao {
     @Query("DELETE FROM expenses")
     suspend fun clearAll()
 }
+
+@Dao
+interface SavingsDao {
+    @Query("SELECT * FROM savings_entries ORDER BY dateMillis DESC")
+    fun observeAll(): Flow<List<SavingsEntryEntity>>
+
+    @Query("SELECT * FROM savings_entries ORDER BY dateMillis DESC")
+    suspend fun getAllSnapshot(): List<SavingsEntryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entry: SavingsEntryEntity): Long
+
+    @Query("DELETE FROM savings_entries WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM savings_entries")
+    suspend fun clearAll()
+}
