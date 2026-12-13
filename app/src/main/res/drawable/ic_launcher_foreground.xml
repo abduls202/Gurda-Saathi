@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/img_gurda_saathi_logo_1797155543745"
+        android:drawable="@drawable/img_gurda_saathi_logo_1797157922195"
         android:gravity="center" />
 </layer-list>

@@ -147,7 +147,7 @@ fun HomeScreen(
                         )
                     }
                     Image(
-                        painter = painterResource(id = R.drawable.img_gurda_saathi_logo_1797155543745),
+                        painter = painterResource(id = R.drawable.img_gurda_saathi_logo_1797157922195),
                         contentDescription = "Gurda Saathi Emblem",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

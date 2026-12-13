@@ -130,7 +130,7 @@ fun StartupSplashScreen(
                         )
                 )
                 Image(
-                    painter = painterResource(id = R.drawable.img_gurda_saathi_logo_1797155543745),
+                    painter = painterResource(id = R.drawable.img_gurda_saathi_logo_1797157922195),
                     contentDescription = "Gurda Saathi logo",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -199,7 +199,7 @@ fun BiometricLockScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_gurda_saathi_logo_1797155543745),
+                    painter = painterResource(id = R.drawable.img_gurda_saathi_logo_1797157922195),
                     contentDescription = "Gurda Saathi logo",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
