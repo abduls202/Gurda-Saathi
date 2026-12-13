@@ -32,7 +32,7 @@ sealed interface UiEvent {
     data class SharePdf(val uri: Uri) : UiEvent
 }
 
-class GurdaViewModel @JvmOverloads constructor(
+class GurdaViewModel(
     application: Application,
 ) : AndroidViewModel(application) {
     private val db = GurdaSaathiDatabase.getInstance(application)
