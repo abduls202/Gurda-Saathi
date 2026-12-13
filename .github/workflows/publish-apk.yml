@@ -5,9 +5,6 @@ on:
     branches:
       - main
       - master
-    paths:
-      - "apk-distribution/**"
-      - ".github/workflows/publish-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -15,24 +12,91 @@ permissions:
 
 jobs:
   publish-apk:
-    name: Validate and Publish Prebuilt APKs
+    name: Build, Validate and Publish Android APKs
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate prebuilt APKs and SHA-256 checksums
+      - name: Check for prebuilt APKs
+        id: check
+        run: |
+          set -euo pipefail
+          if [ -s "apk-distribution/app-release.apk" ] && [ -s "apk-distribution/app-debug.apk" ]; then
+            echo "need_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "need_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up JDK 21
+        if: steps.check.outputs.need_build == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        if: steps.check.outputs.need_build == 'true'
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 9.3.1
+        if: steps.check.outputs.need_build == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Build signed Release and Debug APKs
+        if: steps.check.outputs.need_build == 'true'
+        run: |
+          set -euo pipefail
+
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+
+          if [ ! -f ".env" ] && [ -f ".env.example" ]; then
+            cp .env.example .env
+          fi
+
+          if [ ! -f "debug.keystore" ] && [ -f "debug.keystore.base64" ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
+          RELEASE_KS="$RUNNER_TEMP/release-upload.jks"
+          RELEASE_PW="GurdaSaathiRelease2026!"
+          rm -f "$RELEASE_KS"
+          keytool -genkeypair -noprompt \
+            -keystore "$RELEASE_KS" \
+            -storetype PKCS12 \
+            -alias upload \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "$RELEASE_PW" \
+            -keypass "$RELEASE_PW" \
+            -dname "CN=Gurda Saathi, OU=Mobile, O=Gurda Saathi, L=Karachi, ST=Sindh, C=PK"
+
+          KEYSTORE_PATH="$RELEASE_KS" \
+          STORE_PASSWORD="$RELEASE_PW" \
+          KEY_PASSWORD="$RELEASE_PW" \
+          gradle :app:assembleRelease :app:assembleDebug --no-daemon
+
+          mkdir -p apk-distribution
+          cp app/build/outputs/apk/release/app-release.apk apk-distribution/app-release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk apk-distribution/app-debug.apk
+          (
+            cd apk-distribution
+            sha256sum app-release.apk > app-release.apk.sha256
+            sha256sum app-debug.apk > app-debug.apk.sha256
+          )
+
+      - name: Validate APKs and SHA-256 checksums
         id: validate
         run: |
           set -euo pipefail
 
           FOUND_COUNT=0
-          RELEASE_APK="apk-distribution/app-release.apk"
-          DEBUG_APK="apk-distribution/app-debug.apk"
-
           {
-            printf '%s\n' "Prebuilt Android APKs compiled in Google AI Studio."
+            printf '%s\n' "Gurda Saathi Android APKs built and verified."
             printf '\n'
           } > /tmp/release_notes.md
 
@@ -63,7 +127,7 @@ jobs:
           done
 
           if [ "$FOUND_COUNT" -eq 0 ]; then
-            echo "Error: No prebuilt APK found in apk-distribution/." >&2
+            echo "Error: No APK found in apk-distribution/." >&2
             exit 1
           fi
 
@@ -108,10 +172,6 @@ jobs:
             printf '\n'
             printf '%s\n' "- **Release Tag:** \`${{ steps.release.outputs.tag }}\`"
             printf '%s\n' "- **GitHub Release Page:** ${{ steps.release.outputs.release_url }}"
-            if [ -f "apk-distribution/app-release.apk" ]; then
-              printf '%s\n' "- **Direct Release APK URL:** $RELEASE_URL_DIRECT"
-            fi
-            if [ -f "apk-distribution/app-debug.apk" ]; then
-              printf '%s\n' "- **Direct Debug APK URL:** $DEBUG_URL_DIRECT"
-            fi
+            printf '%s\n' "- **Direct Release APK URL:** $RELEASE_URL_DIRECT"
+            printf '%s\n' "- **Direct Debug APK URL:** $DEBUG_URL_DIRECT"
           } >> "$GITHUB_STEP_SUMMARY"
