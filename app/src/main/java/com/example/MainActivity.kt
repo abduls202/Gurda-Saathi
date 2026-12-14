@@ -10,14 +10,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -54,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -282,12 +289,14 @@ private fun GurdaSaathiRoot(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
+        val isCompactHeight = maxHeight < 480.dp
 
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 CenterAlignedTopAppBar(
+                    expandedHeight = if (isCompactHeight) 48.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
                     title = {
                         Text(
                             text = if (showingSettings) stringResource(R.string.action_settings)
@@ -364,7 +373,17 @@ private fun GurdaSaathiRoot(
                             }
                         }
                     } else if (showBanner) {
-                        AdMobAdaptiveBanner()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(
+                                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                                    )
+                                )
+                        ) {
+                            AdMobAdaptiveBanner()
+                        }
                     }
                 }
             },
@@ -375,26 +394,39 @@ private fun GurdaSaathiRoot(
                     .padding(innerPadding),
             ) {
                 if (useRail && !showingSettings) {
-                    NavigationRail {
-                        MainTab.entries.forEach { tab ->
-                            val selected = activeTab == tab
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { activeTab = tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes),
-                                    )
-                                },
-                                label = { Text(stringResource(tab.labelRes)) },
-                                modifier = Modifier.testTag("rail_nav_${tab.route}"),
-                            )
+                    NavigationRail(
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                    ) {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            MainTab.entries.forEach { tab ->
+                                val selected = activeTab == tab
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { activeTab = tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = stringResource(tab.labelRes),
+                                        )
+                                    },
+                                    label = { Text(stringResource(tab.labelRes), maxLines = 1) },
+                                    modifier = Modifier.testTag("rail_nav_${tab.route}"),
+                                )
+                            }
                         }
                     }
                 }
 
-                if (showingSettings) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    if (showingSettings) {
                     SettingsScreen(
                         settings = settings,
                         onSetFingerprintLock = viewModel::setFingerprintLockEnabled,
@@ -492,6 +524,7 @@ private fun GurdaSaathiRoot(
                             onSaveAllowanceConfig = viewModel::setAllowanceConfig,
                         )
                     }
+                }
                 }
             }
         }

@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +90,10 @@ fun BudgetScreen(
     onSaveAllowanceConfig: (cycle: String, amount: Double, nextAllowanceMillis: Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var selectedCategory by remember { mutableStateOf<ExpenseCategory?>(null) }
+    var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedCategory = selectedCategoryName?.let { name ->
+        ExpenseCategory.entries.firstOrNull { it.name == name }
+    }
     var showAddExpenseDialog by remember { mutableStateOf(false) }
     var addExpenseInitialCategory by remember { mutableStateOf(ExpenseCategory.DIALYSIS) }
     var showAddSavingsDialog by remember { mutableStateOf(false) }
@@ -151,7 +155,7 @@ fun BudgetScreen(
 
     val filteredExpenses = remember(expenses, selectedCategory) {
         if (selectedCategory == null) expenses
-        else expenses.filter { it.category == selectedCategory!!.name }
+        else expenses.filter { it.category == selectedCategory.name }
     }
 
     LazyColumn(
@@ -521,14 +525,14 @@ fun BudgetScreen(
             ) {
                 FilterChip(
                     selected = selectedCategory == null,
-                    onClick = { selectedCategory = null },
+                    onClick = { selectedCategoryName = null },
                     label = { Text("All") },
                     modifier = Modifier.testTag("expense_filter_all"),
                 )
                 ExpenseCategory.entries.forEach { cat ->
                     FilterChip(
                         selected = selectedCategory == cat,
-                        onClick = { selectedCategory = cat },
+                        onClick = { selectedCategoryName = cat.name },
                         label = { Text(cat.label) },
                         modifier = Modifier.testTag("expense_filter_${cat.name.lowercase()}"),
                     )

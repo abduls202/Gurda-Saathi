@@ -12,20 +12,28 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -89,7 +97,7 @@ fun StartupSplashScreen(
         onFinished()
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(
@@ -101,22 +109,24 @@ fun StartupSplashScreen(
                     )
                 )
             )
-            .systemBarsPadding()
-            .padding(32.dp),
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.alpha(alpha),
-        ) {
+        val isLandscapeCompact = maxWidth >= 560.dp && maxHeight < 460.dp
+        val outerSize = if (isLandscapeCompact) 138.dp else 188.dp
+        val glowSize = if (isLandscapeCompact) 128.dp else 174.dp
+        val logoSize = if (isLandscapeCompact) 104.dp else 144.dp
+
+        val emblem: @Composable () -> Unit = {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.size(188.dp),
+                modifier = Modifier.size(outerSize),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(174.dp)
+                        .size(glowSize)
                         .scale(glowPulse)
                         .clip(CircleShape)
                         .background(
@@ -134,34 +144,59 @@ fun StartupSplashScreen(
                     contentDescription = "Gurda Saathi logo",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(144.dp)
+                        .size(logoSize)
                         .scale(scale)
-                        .clip(RoundedCornerShape(34.dp)),
+                        .clip(RoundedCornerShape(if (isLandscapeCompact) 24.dp else 34.dp)),
                 )
             }
-            Spacer(Modifier.height(26.dp))
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.app_tagline),
-                style = MaterialTheme.typography.titleMedium,
-                color = Color(0xFFA7F3D0),
-            )
-            Spacer(Modifier.height(20.dp))
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color.White.copy(alpha = 0.12f),
-            ) {
+        }
+
+        val textBlock: @Composable (Alignment.Horizontal) -> Unit = { horizAlign ->
+            Column(horizontalAlignment = horizAlign) {
                 Text(
-                    text = "Calm Care • Fluids • Labs • Medicines • Comfort",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFD0ECFF),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
                 )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.app_tagline),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color(0xFFA7F3D0),
+                )
+                Spacer(Modifier.height(16.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color.White.copy(alpha = 0.12f),
+                ) {
+                    Text(
+                        text = "Calm Care • Fluids • Labs • Medicines • Comfort",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFD0ECFF),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+
+        if (isLandscapeCompact) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                modifier = Modifier.alpha(alpha),
+            ) {
+                emblem()
+                textBlock(Alignment.Start)
+            }
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.alpha(alpha),
+            ) {
+                emblem()
+                Spacer(Modifier.height(24.dp))
+                textBlock(Alignment.CenterHorizontally)
             }
         }
     }
@@ -180,7 +215,7 @@ fun BiometricLockScreen(
     var localError by remember { mutableStateOf<String?>(null) }
     val displayError = localError ?: errorMessage
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(
@@ -192,36 +227,49 @@ fun BiometricLockScreen(
                     )
                 )
             )
-            .systemBarsPadding()
-            .padding(20.dp),
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        ) {
+        val isLandscapeCompact = maxWidth >= 560.dp && maxHeight < 540.dp && hasPinConfigured
+
+        val appendDigit: (String) -> Unit = { digit ->
+            localError = null
+            if (enteredPin.length < pinLength) {
+                val candidate = enteredPin + digit
+                enteredPin = candidate
+                if (candidate.length == pinLength) {
+                    val ok = onVerifyPin(candidate)
+                    if (!ok) {
+                        localError = "Incorrect PIN code. Please try again."
+                        enteredPin = ""
+                    }
+                }
+            }
+        }
+
+        val headerAndBiometricBlock: @Composable () -> Unit = {
             Column(
-                modifier = Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = if (isLandscapeCompact) Modifier.fillMaxWidth() else Modifier,
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_gurda_saathi_logo_1797157922195),
                     contentDescription = "Gurda Saathi logo",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(18.dp)),
+                        .size(if (isLandscapeCompact) 52.dp else 64.dp)
+                        .clip(RoundedCornerShape(16.dp)),
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(if (isLandscapeCompact) 8.dp else 12.dp))
                 Icon(
                     imageVector = Icons.Default.Lock,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = stringResource(R.string.biometric_prompt_title),
                     style = MaterialTheme.typography.headlineSmall,
@@ -243,7 +291,7 @@ fun BiometricLockScreen(
                 )
 
                 if (!displayError.isNullOrBlank()) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = displayError,
                         style = MaterialTheme.typography.bodySmall,
@@ -253,8 +301,8 @@ fun BiometricLockScreen(
                 }
 
                 if (hasPinConfigured) {
-                    Spacer(Modifier.height(16.dp))
-                    androidx.compose.foundation.layout.Row(
+                    Spacer(Modifier.height(14.dp))
+                    Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -271,82 +319,17 @@ fun BiometricLockScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
-
-                    val appendDigit: (String) -> Unit = { digit ->
-                        localError = null
-                        if (enteredPin.length < pinLength) {
-                            val candidate = enteredPin + digit
-                            enteredPin = candidate
-                            if (candidate.length == pinLength) {
-                                val ok = onVerifyPin(candidate)
-                                if (!ok) {
-                                    localError = "Incorrect PIN code. Please try again."
-                                    enteredPin = ""
-                                }
-                            }
-                        }
-                    }
-
-                    val rows = listOf(
-                        listOf("1", "2", "3"),
-                        listOf("4", "5", "6"),
-                        listOf("7", "8", "9"),
-                        listOf("CLR", "0", "DEL"),
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        rows.forEach { row ->
-                            androidx.compose.foundation.layout.Row(
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                row.forEach { key ->
-                                    androidx.compose.material3.FilledTonalButton(
-                                        onClick = {
-                                            when (key) {
-                                                "CLR" -> {
-                                                    localError = null
-                                                    enteredPin = ""
-                                                }
-                                                "DEL" -> {
-                                                    localError = null
-                                                    if (enteredPin.isNotEmpty()) {
-                                                        enteredPin = enteredPin.dropLast(1)
-                                                    }
-                                                }
-                                                else -> appendDigit(key)
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .size(width = 74.dp, height = 52.dp)
-                                            .testTag("pin_key_$key"),
-                                        shape = RoundedCornerShape(16.dp),
-                                    ) {
-                                        Text(
-                                            text = when (key) {
-                                                "CLR" -> "Clear"
-                                                "DEL" -> "⌫"
-                                                else -> key
-                                            },
-                                            style = if (key.length == 1) MaterialTheme.typography.titleMedium
-                                            else MaterialTheme.typography.labelMedium,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
 
-                if (hasBiometricAvailable) {
-                    Spacer(Modifier.height(18.dp))
+                if (hasBiometricAvailable && isLandscapeCompact) {
+                    Spacer(Modifier.height(16.dp))
                     Button(
                         onClick = {
                             localError = null
                             onRequestFingerprint()
                         },
                         modifier = Modifier
-                            .height(50.dp)
+                            .height(48.dp)
                             .testTag("unlock_biometric_button"),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -355,10 +338,121 @@ fun BiometricLockScreen(
                         Icon(
                             imageVector = Icons.Default.Fingerprint,
                             contentDescription = null,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                         Spacer(Modifier.size(8.dp))
-                        Text("Unlock with Fingerprint")
+                        Text("Fingerprint")
+                    }
+                }
+            }
+        }
+
+        val keypadBlock: @Composable () -> Unit = {
+            val rows = listOf(
+                listOf("1", "2", "3"),
+                listOf("4", "5", "6"),
+                listOf("7", "8", "9"),
+                listOf("CLR", "0", "DEL"),
+            )
+            val keyWidth = if (isLandscapeCompact) 66.dp else 74.dp
+            val keyHeight = if (isLandscapeCompact) 48.dp else 52.dp
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                rows.forEach { row ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        row.forEach { key ->
+                            FilledTonalButton(
+                                onClick = {
+                                    when (key) {
+                                        "CLR" -> {
+                                            localError = null
+                                            enteredPin = ""
+                                        }
+                                        "DEL" -> {
+                                            localError = null
+                                            if (enteredPin.isNotEmpty()) {
+                                                enteredPin = enteredPin.dropLast(1)
+                                            }
+                                        }
+                                        else -> appendDigit(key)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(width = keyWidth, height = keyHeight)
+                                    .testTag("pin_key_$key"),
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Text(
+                                    text = when (key) {
+                                        "CLR" -> "Clear"
+                                        "DEL" -> "⌫"
+                                        else -> key
+                                    },
+                                    style = if (key.length == 1) MaterialTheme.typography.titleMedium
+                                    else MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            modifier = Modifier.widthIn(max = if (isLandscapeCompact) 660.dp else 440.dp),
+        ) {
+            if (isLandscapeCompact) {
+                Row(
+                    modifier = Modifier.padding(20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        headerAndBiometricBlock()
+                    }
+                    keypadBlock()
+                }
+            } else {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    headerAndBiometricBlock()
+                    if (hasPinConfigured) {
+                        Spacer(Modifier.height(16.dp))
+                        keypadBlock()
+                    }
+                    if (hasBiometricAvailable) {
+                        Spacer(Modifier.height(18.dp))
+                        Button(
+                            onClick = {
+                                localError = null
+                                onRequestFingerprint()
+                            },
+                            modifier = Modifier
+                                .height(50.dp)
+                                .testTag("unlock_biometric_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Fingerprint,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(Modifier.size(8.dp))
+                            Text("Unlock with Fingerprint")
+                        }
                     }
                 }
             }

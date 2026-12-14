@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DocumentScanner
@@ -61,9 +64,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,9 +114,10 @@ fun OcrScannerScreen(
                 PackageManager.PERMISSION_GRANTED
         )
     }
-    var cameraActive by remember { mutableStateOf(false) }
-    var autoCaptureEnabled by remember { mutableStateOf(true) }
-    var torchEnabled by remember { mutableStateOf(false) }
+    var cameraActive by rememberSaveable { mutableStateOf(false) }
+    var autoCaptureEnabled by rememberSaveable { mutableStateOf(true) }
+    var useFrontCamera by rememberSaveable { mutableStateOf(false) }
+    var torchEnabled by rememberSaveable { mutableStateOf(false) }
     var liveReadout by remember { mutableStateOf<ParsedDialysisReadout?>(null) }
     var pendingReviewReadout by remember { mutableStateOf<ParsedDialysisReadout?>(null) }
     var scanStatusMessage by remember {
@@ -155,7 +161,9 @@ fun OcrScannerScreen(
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()) }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .widthIn(max = 760.dp),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -166,161 +174,208 @@ fun OcrScannerScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    SectionTitleRow(
-                        title = "Dialysis Machine OCR Scanner",
-                        subtitle = "Supports Fresenius 4008S / 5008S, Nipro & B. Braun screens",
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = "Auto-Capture like QR Code (≥3 metrics)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Switch(
-                            checked = autoCaptureEnabled,
-                            onCheckedChange = { autoCaptureEnabled = it },
-                            modifier = Modifier.testTag("ocr_autocapture_switch"),
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val isWideLandscape = maxWidth >= 560.dp
+                    val viewfinderHeight = if (isWideLandscape) 210.dp else 270.dp
 
-                    if (cameraActive && hasCameraPermission) {
-                        DialysisCameraPreview(
-                            recognizer = recognizer,
-                            torchEnabled = torchEnabled,
-                            onTextRecognized = { rawText ->
-                                val parsed = FreseniusOcrParser.parseDialysisMachineText(rawText)
-                                liveReadout = parsed
-                                if (autoCaptureEnabled && parsed.detectedMetricsCount >= 3 && pendingReviewReadout == null) {
-                                    pendingReviewReadout = parsed
-                                    cameraActive = false
-                                    ChimePlayer.playNotificationChime(context, chimeVolume)
-                                }
-                            },
-                            onToggleTorch = { torchEnabled = !torchEnabled },
-                            onManualCapture = {
-                                val current = liveReadout ?: FreseniusOcrParser.parseDialysisMachineText("")
-                                pendingReviewReadout = current
-                                cameraActive = false
-                            },
-                            onStopCamera = { cameraActive = false },
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        SectionTitleRow(
+                            title = "Dialysis Machine OCR Scanner",
+                            subtitle = "Supports Fresenius 4008S / 5008S, Nipro & B. Braun screens",
                         )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(180.dp)
-                                .clip(MaterialTheme.shapes.large)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                                .border(
-                                    width = 1.5.dp,
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                                    shape = MaterialTheme.shapes.large,
-                                ),
-                            contentAlignment = Alignment.Center,
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(16.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DocumentScanner,
-                                    contentDescription = "OCR Machine Viewfinder",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(44.dp),
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = scanStatusMessage,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            Text(
+                                text = "Auto-Capture like QR Code (≥3 metrics)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(
+                                checked = autoCaptureEnabled,
+                                onCheckedChange = { autoCaptureEnabled = it },
+                                modifier = Modifier.testTag("ocr_autocapture_switch"),
+                            )
                         }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
-                            onClick = {
-                                if (hasCameraPermission) {
-                                    cameraActive = !cameraActive
-                                } else {
-                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                }
-                            },
-                            modifier = Modifier.testTag("ocr_toggle_camera_button"),
-                        ) {
-                            Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (cameraActive) "Pause Camera" else "Start Live OCR")
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            modifier = Modifier.testTag("ocr_pick_photo_button"),
-                        ) {
-                            Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Scan Photo")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                pendingReviewReadout = ParsedDialysisReadout()
-                            },
-                            modifier = Modifier.testTag("ocr_manual_entry_button"),
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Manual")
-                        }
-                        TextButton(
-                            onClick = {
-                                val demo = FreseniusOcrParser.parseDialysisMachineText(
-                                    FreseniusOcrParser.sampleFreseniusScreenText
-                                )
-                                liveReadout = demo
-                                pendingReviewReadout = demo
-                            },
-                            modifier = Modifier.testTag("ocr_sample_readout_button"),
-                        ) {
-                            Text("Test Fresenius Sample")
-                        }
-                    }
-
-                    liveReadout?.takeIf { it.detectedMetricsCount > 0 }?.let { live ->
                         Spacer(Modifier.height(12.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            live.bloodFlowQb?.let {
-                                StatusPill("Qb $it mL/min", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+
+                        val previewBlock: @Composable (Modifier) -> Unit = { boxMod ->
+                            if (cameraActive && hasCameraPermission) {
+                                DialysisCameraPreview(
+                                    recognizer = recognizer,
+                                    useFrontCamera = useFrontCamera,
+                                    torchEnabled = torchEnabled,
+                                    previewHeight = viewfinderHeight,
+                                    onTextRecognized = { rawText ->
+                                        val parsed = FreseniusOcrParser.parseDialysisMachineText(rawText)
+                                        liveReadout = parsed
+                                        if (autoCaptureEnabled && parsed.detectedMetricsCount >= 3 && pendingReviewReadout == null) {
+                                            pendingReviewReadout = parsed
+                                            cameraActive = false
+                                            ChimePlayer.playNotificationChime(context, chimeVolume)
+                                        }
+                                    },
+                                    onToggleCameraLens = {
+                                        useFrontCamera = !useFrontCamera
+                                        if (useFrontCamera) torchEnabled = false
+                                    },
+                                    onToggleTorch = { torchEnabled = !torchEnabled },
+                                    onManualCapture = {
+                                        val current = liveReadout ?: FreseniusOcrParser.parseDialysisMachineText("")
+                                        pendingReviewReadout = current
+                                        cameraActive = false
+                                    },
+                                    onStopCamera = { cameraActive = false },
+                                    onCameraUnavailable = { msg ->
+                                        scanStatusMessage = msg
+                                        useFrontCamera = false
+                                    },
+                                    modifier = boxMod,
+                                )
+                            } else {
+                                Box(
+                                    modifier = boxMod
+                                        .height(if (isWideLandscape) 144.dp else 180.dp)
+                                        .clip(MaterialTheme.shapes.large)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                                        .border(
+                                            width = 1.5.dp,
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                            shape = MaterialTheme.shapes.large,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(16.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DocumentScanner,
+                                            contentDescription = "OCR Machine Viewfinder",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(40.dp),
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            text = scanStatusMessage,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
-                            live.dialysateFlowQd?.let {
-                                StatusPill("Qd $it", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+
+                        val actionsBlock: @Composable () -> Unit = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            if (hasCameraPermission) {
+                                                cameraActive = !cameraActive
+                                            } else {
+                                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("ocr_toggle_camera_button"),
+                                    ) {
+                                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(if (cameraActive) "Pause Camera" else "Start Live OCR")
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            useFrontCamera = !useFrontCamera
+                                            if (useFrontCamera) torchEnabled = false
+                                        },
+                                        modifier = Modifier.testTag("ocr_switch_camera_button"),
+                                    ) {
+                                        Icon(Icons.Default.Cameraswitch, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(if (useFrontCamera) "Front Cam" else "Back Cam")
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            photoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("ocr_pick_photo_button"),
+                                    ) {
+                                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Scan Photo")
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            pendingReviewReadout = ParsedDialysisReadout()
+                                        },
+                                        modifier = Modifier.testTag("ocr_manual_entry_button"),
+                                    ) {
+                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Manual")
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            val demo = FreseniusOcrParser.parseDialysisMachineText(
+                                                FreseniusOcrParser.sampleFreseniusScreenText
+                                            )
+                                            liveReadout = demo
+                                            pendingReviewReadout = demo
+                                        },
+                                        modifier = Modifier.testTag("ocr_sample_readout_button"),
+                                    ) {
+                                        Text("Test Fresenius Sample")
+                                    }
+                                }
+
+                                liveReadout?.takeIf { it.detectedMetricsCount > 0 }?.let { live ->
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        live.bloodFlowQb?.let {
+                                            StatusPill("Qb $it mL/min", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                                        }
+                                        live.dialysateFlowQd?.let {
+                                            StatusPill("Qd $it", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                                        }
+                                        live.ufGoalMl?.let {
+                                            StatusPill("UF Goal $it mL", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                                        }
+                                        live.ufRemovedMl?.let {
+                                            StatusPill("UF Rem $it mL", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                                        }
+                                        live.ktv?.let {
+                                            StatusPill("Kt/V $it", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                                        }
+                                    }
+                                }
                             }
-                            live.ufGoalMl?.let {
-                                StatusPill("UF Goal $it mL", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                        }
+
+                        if (isWideLandscape) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.Top,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                previewBlock(Modifier.weight(1.1f))
+                                Box(modifier = Modifier.weight(1f)) {
+                                    actionsBlock()
+                                }
                             }
-                            live.ufRemovedMl?.let {
-                                StatusPill("UF Rem $it mL", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
-                            }
-                            live.ktv?.let {
-                                StatusPill("Kt/V $it", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
-                            }
+                        } else {
+                            previewBlock(Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(12.dp))
+                            actionsBlock()
                         }
                     }
                 }
@@ -424,88 +479,129 @@ fun OcrScannerScreen(
 @Composable
 private fun DialysisCameraPreview(
     recognizer: com.google.mlkit.vision.text.TextRecognizer,
+    useFrontCamera: Boolean,
     torchEnabled: Boolean,
+    previewHeight: androidx.compose.ui.unit.Dp,
     onTextRecognized: (String) -> Unit,
+    onToggleCameraLens: () -> Unit,
     onToggleTorch: () -> Unit,
     onManualCapture: () -> Unit,
     onStopCamera: () -> Unit,
+    onCameraUnavailable: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
+    var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
     var lastAnalyzedMs by remember { mutableStateOf(0L) }
 
-    DisposableEffect(torchEnabled, boundCamera) {
-        boundCamera?.cameraControl?.enableTorch(torchEnabled)
+    val hasFlash = boundCamera?.cameraInfo?.hasFlashUnit() == true
+
+    LaunchedEffect(useFrontCamera, previewViewRef, lifecycleOwner) {
+        val previewView = previewViewRef ?: return@LaunchedEffect
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        cameraProviderFuture.addListener({
+            val cameraProvider = cameraProviderFuture.get()
+            cameraProviderRef = cameraProvider
+            val preferredSelector = if (useFrontCamera) {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            } else {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            }
+            val selectorToBind = when {
+                cameraProvider.hasCamera(preferredSelector) -> preferredSelector
+                cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> {
+                    if (useFrontCamera) onCameraUnavailable("Front camera not available on this device; using back camera.")
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                }
+                cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) -> CameraSelector.DEFAULT_FRONT_CAMERA
+                else -> {
+                    onCameraUnavailable("No camera hardware available on this device.")
+                    return@addListener
+                }
+            }
+
+            val preview = Preview.Builder().build().also {
+                it.surfaceProvider = previewView.surfaceProvider
+            }
+            val imageAnalysis = ImageAnalysis.Builder()
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
+
+            imageAnalysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                val now = System.currentTimeMillis()
+                val mediaImage = imageProxy.image
+                if (mediaImage != null && now - lastAnalyzedMs > 450L) {
+                    lastAnalyzedMs = now
+                    val inputImage = InputImage.fromMediaImage(
+                        mediaImage,
+                        imageProxy.imageInfo.rotationDegrees,
+                    )
+                    recognizer.process(inputImage)
+                        .addOnSuccessListener { result ->
+                            if (result.text.isNotBlank()) {
+                                onTextRecognized(result.text)
+                            }
+                        }
+                        .addOnCompleteListener {
+                            imageProxy.close()
+                        }
+                } else {
+                    imageProxy.close()
+                }
+            }
+
+            try {
+                cameraProvider.unbindAll()
+                boundCamera = cameraProvider.bindToLifecycle(
+                    lifecycleOwner,
+                    selectorToBind,
+                    preview,
+                    imageAnalysis,
+                )
+            } catch (_: Exception) {
+                onCameraUnavailable("Unable to start selected camera.")
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    DisposableEffect(torchEnabled, boundCamera, hasFlash) {
+        if (hasFlash) {
+            boundCamera?.cameraControl?.enableTorch(torchEnabled)
+        }
         onDispose { }
     }
 
     DisposableEffect(Unit) {
-        onDispose { analysisExecutor.shutdown() }
+        onDispose {
+            runCatching { cameraProviderRef?.unbindAll() }
+            analysisExecutor.shutdown()
+        }
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(270.dp)
+        modifier = modifier
+            .height(previewHeight)
             .clip(MaterialTheme.shapes.large)
             .border(2.dp, BrandEmeraldGlow, MaterialTheme.shapes.large),
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                val previewView = PreviewView(ctx).apply {
+                PreviewView(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
                 }
-                val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-                cameraProviderFuture.addListener({
-                    val cameraProvider = cameraProviderFuture.get()
-                    val preview = Preview.Builder().build().also {
-                        it.surfaceProvider = previewView.surfaceProvider
-                    }
-                    val imageAnalysis = ImageAnalysis.Builder()
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .build()
-
-                    imageAnalysis.setAnalyzer(analysisExecutor) { imageProxy ->
-                        val now = System.currentTimeMillis()
-                        val mediaImage = imageProxy.image
-                        if (mediaImage != null && now - lastAnalyzedMs > 450L) {
-                            lastAnalyzedMs = now
-                            val inputImage = InputImage.fromMediaImage(
-                                mediaImage,
-                                imageProxy.imageInfo.rotationDegrees,
-                            )
-                            recognizer.process(inputImage)
-                                .addOnSuccessListener { result ->
-                                    if (result.text.isNotBlank()) {
-                                        onTextRecognized(result.text)
-                                    }
-                                }
-                                .addOnCompleteListener {
-                                    imageProxy.close()
-                                }
-                        } else {
-                            imageProxy.close()
-                        }
-                    }
-
-                    try {
-                        cameraProvider.unbindAll()
-                        boundCamera = cameraProvider.bindToLifecycle(
-                            lifecycleOwner,
-                            CameraSelector.DEFAULT_BACK_CAMERA,
-                            preview,
-                            imageAnalysis,
-                        )
-                    } catch (_: Exception) {
-                    }
-                }, ContextCompat.getMainExecutor(ctx))
-                previewView
+            },
+            update = { view ->
+                if (previewViewRef !== view) {
+                    previewViewRef = view
+                }
             },
         )
 
@@ -523,16 +619,30 @@ private fun DialysisCameraPreview(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(Color.Black.copy(alpha = 0.55f))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onToggleTorch) {
-                Icon(
-                    imageVector = if (torchEnabled) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
-                    contentDescription = "Toggle flashlight",
-                    tint = Color.White,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (hasFlash) {
+                    IconButton(onClick = onToggleTorch) {
+                        Icon(
+                            imageVector = if (torchEnabled) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
+                            contentDescription = "Toggle flashlight",
+                            tint = Color.White,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onToggleCameraLens,
+                    modifier = Modifier.testTag("ocr_preview_flip_camera_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Cameraswitch,
+                        contentDescription = if (useFrontCamera) "Switch to back camera" else "Switch to front camera",
+                        tint = Color.White,
+                    )
+                }
             }
             Button(
                 onClick = onManualCapture,
@@ -540,7 +650,7 @@ private fun DialysisCameraPreview(
             ) {
                 Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Capture Frame")
+                Text("Capture")
             }
             TextButton(onClick = onStopCamera) {
                 Text("Close", color = Color.White)

@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.FluidEntryEntity
 import com.example.data.local.LabResultEntity
@@ -54,7 +55,7 @@ fun CareHubScreen(
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
             tabs.forEachIndexed { index, title ->
                 SegmentedButton(
@@ -63,7 +64,7 @@ fun CareHubScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
                     modifier = Modifier.testTag("care_tab_$index"),
                 ) {
-                    Text(title, maxLines = 1)
+                    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -361,52 +362,101 @@ fun HomeScreen(
                 subtitle = "One-tap access during dialysis or clinic visits",
             )
             Spacer(Modifier.height(10.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                ActionShortcutCard(
-                    icon = Icons.Default.DocumentScanner,
-                    title = "Scan Machine",
-                    subtitle = "Fresenius OCR",
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    onClick = onOpenScanner,
-                    modifier = Modifier.weight(1f).testTag("home_shortcut_scan"),
-                )
-                ActionShortcutCard(
-                    icon = Icons.Default.PictureAsPdf,
-                    title = "Export PDF",
-                    subtitle = "Doctor Report",
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = onExportPdf,
-                    modifier = Modifier.weight(1f).testTag("home_shortcut_pdf"),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                ActionShortcutCard(
-                    icon = Icons.Default.Biotech,
-                    title = "Lab Results",
-                    subtitle = latestLab?.creatinineMgDl?.let { "Cr $it mg/dL" } ?: "Add panel",
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    onClick = onOpenLabs,
-                    modifier = Modifier.weight(1f).testTag("home_shortcut_labs"),
-                )
-                ActionShortcutCard(
-                    icon = Icons.Default.AccountBalanceWallet,
-                    title = "Care Budget",
-                    subtitle = "${settings.currencyCode} ${String.format(Locale.US, "%.0f", currentMonthExpenses)} mo",
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    onClick = onOpenBudget,
-                    modifier = Modifier.weight(1f).testTag("home_shortcut_budget"),
-                )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val wideRow = maxWidth >= 560.dp
+                if (wideRow) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        ActionShortcutCard(
+                            icon = Icons.Default.DocumentScanner,
+                            title = "Scan",
+                            subtitle = "Fresenius OCR",
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            onClick = onOpenScanner,
+                            modifier = Modifier.weight(1f).testTag("home_shortcut_scan"),
+                        )
+                        ActionShortcutCard(
+                            icon = Icons.Default.PictureAsPdf,
+                            title = "Export PDF",
+                            subtitle = "Doctor Report",
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = onExportPdf,
+                            modifier = Modifier.weight(1f).testTag("home_shortcut_pdf"),
+                        )
+                        ActionShortcutCard(
+                            icon = Icons.Default.Biotech,
+                            title = "Labs",
+                            subtitle = latestLab?.creatinineMgDl?.let { "Cr $it mg/dL" } ?: "Add panel",
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            onClick = onOpenLabs,
+                            modifier = Modifier.weight(1f).testTag("home_shortcut_labs"),
+                        )
+                        ActionShortcutCard(
+                            icon = Icons.Default.AccountBalanceWallet,
+                            title = "Budget",
+                            subtitle = "${settings.currencyCode} ${String.format(Locale.US, "%.0f", currentMonthExpenses)} mo",
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = onOpenBudget,
+                            modifier = Modifier.weight(1f).testTag("home_shortcut_budget"),
+                        )
+                    }
+                } else {
+                    Column {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            ActionShortcutCard(
+                                icon = Icons.Default.DocumentScanner,
+                                title = "Scan Machine",
+                                subtitle = "Fresenius OCR",
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                onClick = onOpenScanner,
+                                modifier = Modifier.weight(1f).testTag("home_shortcut_scan"),
+                            )
+                            ActionShortcutCard(
+                                icon = Icons.Default.PictureAsPdf,
+                                title = "Export PDF",
+                                subtitle = "Doctor Report",
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                onClick = onExportPdf,
+                                modifier = Modifier.weight(1f).testTag("home_shortcut_pdf"),
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            ActionShortcutCard(
+                                icon = Icons.Default.Biotech,
+                                title = "Lab Results",
+                                subtitle = latestLab?.creatinineMgDl?.let { "Cr $it mg/dL" } ?: "Add panel",
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                onClick = onOpenLabs,
+                                modifier = Modifier.weight(1f).testTag("home_shortcut_labs"),
+                            )
+                            ActionShortcutCard(
+                                icon = Icons.Default.AccountBalanceWallet,
+                                title = "Care Budget",
+                                subtitle = "${settings.currencyCode} ${String.format(Locale.US, "%.0f", currentMonthExpenses)} mo",
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                onClick = onOpenBudget,
+                                modifier = Modifier.weight(1f).testTag("home_shortcut_budget"),
+                            )
+                        }
+                    }
+                }
             }
         }
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -55,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +68,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -84,7 +87,7 @@ fun ComfortScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var sectionIndex by remember { mutableIntStateOf(0) }
+    var sectionIndex by rememberSaveable { mutableIntStateOf(0) }
     val sections = listOf("Quranic Verses", "Prophets' Trials", "Healing Duas")
     var syncState by remember { mutableStateOf(ComfortSyncRepository.loadCachedState(context)) }
     val syncFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
@@ -135,43 +138,46 @@ fun ComfortScreen(
         }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .widthIn(max = 760.dp),
     ) {
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            sections.forEachIndexed { idx, title ->
-                SegmentedButton(
-                    selected = sectionIndex == idx,
-                    onClick = { sectionIndex = idx },
-                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = sections.size),
-                    modifier = Modifier.testTag("comfort_tab_$idx"),
-                ) {
-                    Text(title, maxLines = 1)
+        val isCompactHeight = maxHeight < 420.dp
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 10.dp),
+            ) {
+                sections.forEachIndexed { idx, title ->
+                    SegmentedButton(
+                        selected = sectionIndex == idx,
+                        onClick = { sectionIndex = idx },
+                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = sections.size),
+                        modifier = Modifier.testTag("comfort_tab_$idx"),
+                    ) {
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
-        }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(146.dp),
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item {
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(if (isCompactHeight) 108.dp else 146.dp),
+                        ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_comfort_banner_1797155544617),
                             contentDescription = "Serene healing and mercy illustration",
@@ -489,6 +495,7 @@ fun ComfortScreen(
                     }
                 }
             }
+        }
         }
     }
 }

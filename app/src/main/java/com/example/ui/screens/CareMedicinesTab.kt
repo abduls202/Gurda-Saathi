@@ -2,7 +2,10 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
@@ -40,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -47,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,14 +77,17 @@ fun CareMedicinesTab(
     onDeleteMedicine: (Long) -> Unit,
     onTestChime: () -> Unit,
 ) {
-    var selectedCategoryFilter by remember { mutableStateOf<MedicineCategory?>(null) }
+    var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedCategoryFilter = selectedCategoryName?.let { name ->
+        MedicineCategory.entries.firstOrNull { it.name == name }
+    }
     var editingMedicine by remember { mutableStateOf<MedicineEntity?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
 
     val todayKey = remember { GurdaRepository.todayKey() }
     val filtered = remember(medicines, selectedCategoryFilter) {
         if (selectedCategoryFilter == null) medicines
-        else medicines.filter { it.category == selectedCategoryFilter!!.name }
+        else medicines.filter { it.category == selectedCategoryFilter.name }
     }
 
     LazyColumn(
@@ -113,7 +122,7 @@ fun CareMedicinesTab(
             ) {
                 FilterChip(
                     selected = selectedCategoryFilter == null,
-                    onClick = { selectedCategoryFilter = null },
+                    onClick = { selectedCategoryName = null },
                     label = { Text("All (${medicines.size})") },
                     modifier = Modifier.testTag("med_filter_all"),
                 )
@@ -121,7 +130,7 @@ fun CareMedicinesTab(
                     val count = medicines.count { it.category == cat.name }
                     FilterChip(
                         selected = selectedCategoryFilter == cat,
-                        onClick = { selectedCategoryFilter = cat },
+                        onClick = { selectedCategoryName = cat.name },
                         label = { Text("${cat.label} ($count)") },
                         modifier = Modifier.testTag("med_filter_${cat.name.lowercase()}"),
                     )
@@ -278,7 +287,7 @@ fun CareMedicinesTab(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AddEditMedicineDialog(
     initial: MedicineEntity?,
@@ -308,8 +317,14 @@ private fun AddEditMedicineDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Add Prescribed Medicine" else "Edit Medicine") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     MedicineCategory.entries.forEach { cat ->
                         FilterChip(
                             selected = category == cat,
@@ -392,7 +407,21 @@ private fun AddEditMedicineDialog(
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
             title = { Text("Select Reminder Time") },
-            text = { TimePicker(state = timeState) },
+            text = {
+                BoxWithConstraints {
+                    val useCompactInput = maxHeight < 340.dp
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (useCompactInput) {
+                            TimeInput(state = timeState)
+                        } else {
+                            TimePicker(state = timeState)
+                        }
+                    }
+                }
+            },
             confirmButton = {
                 Button(onClick = {
                     hour = timeState.hour
