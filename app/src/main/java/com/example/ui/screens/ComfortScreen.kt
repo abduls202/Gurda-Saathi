@@ -144,18 +144,14 @@ fun ComfortScreen(
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
     ) {
-        val isCompactHeight = maxHeight < 420.dp
+        val isCompactHeight = maxHeight < 460.dp
         val horizontalPad = ((maxWidth - 880.dp) / 2f).coerceAtLeast(16.dp)
 
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        val sectionSwitcher: @Composable (Modifier) -> Unit = { switcherMod ->
             SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
+                modifier = switcherMod
                     .widthIn(max = 760.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 10.dp),
+                    .fillMaxWidth(),
             ) {
                 sections.forEachIndexed { idx, title ->
                     SegmentedButton(
@@ -168,12 +164,35 @@ fun ComfortScreen(
                     }
                 }
             }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (!isCompactHeight) {
+                sectionSwitcher(
+                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+            }
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                if (isCompactHeight) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            sectionSwitcher(Modifier)
+                        }
+                    }
+                }
                 item {
                     Card(
                         shape = MaterialTheme.shapes.large,

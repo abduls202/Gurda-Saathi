@@ -110,10 +110,7 @@ fun StartupSplashScreen(
                     )
                 )
             )
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
+            .safeDrawingPadding(),
     ) {
         val isLandscapeCompact = maxWidth >= 560.dp && maxHeight < 460.dp
         val outerSize = if (isLandscapeCompact) 138.dp else 188.dp
@@ -183,24 +180,32 @@ fun StartupSplashScreen(
             }
         }
 
-        if (isLandscapeCompact) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
-                modifier = Modifier.alpha(alpha),
-            ) {
-                emblem()
-                textBlock(Alignment.Start)
-            }
-        } else {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.alpha(alpha),
-            ) {
-                emblem()
-                Spacer(Modifier.height(24.dp))
-                textBlock(Alignment.CenterHorizontally)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isLandscapeCompact) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    modifier = Modifier.alpha(alpha),
+                ) {
+                    emblem()
+                    textBlock(Alignment.Start)
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.alpha(alpha),
+                ) {
+                    emblem()
+                    Spacer(Modifier.height(24.dp))
+                    textBlock(Alignment.CenterHorizontally)
+                }
             }
         }
     }
@@ -231,10 +236,7 @@ fun BiometricLockScreen(
                     )
                 )
             )
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        contentAlignment = Alignment.Center,
+            .safeDrawingPadding(),
     ) {
         val isLandscapeCompact = maxWidth >= 560.dp && maxHeight < 620.dp && hasPinConfigured
 
@@ -410,54 +412,62 @@ fun BiometricLockScreen(
             }
         }
 
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            modifier = Modifier.widthIn(max = if (isLandscapeCompact) 660.dp else 440.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            if (isLandscapeCompact) {
-                Row(
-                    modifier = Modifier.padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        headerAndBiometricBlock()
-                    }
-                    keypadBlock()
-                }
-            } else {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    headerAndBiometricBlock()
-                    if (hasPinConfigured) {
-                        Spacer(Modifier.height(16.dp))
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp,
+                modifier = Modifier.widthIn(max = if (isLandscapeCompact) 660.dp else 440.dp),
+            ) {
+                if (isLandscapeCompact) {
+                    Row(
+                        modifier = Modifier.padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            headerAndBiometricBlock()
+                        }
                         keypadBlock()
                     }
-                    if (hasBiometricAvailable) {
-                        Spacer(Modifier.height(18.dp))
-                        Button(
-                            onClick = {
-                                localError = null
-                                onRequestFingerprint()
-                            },
-                            modifier = Modifier
-                                .height(50.dp)
-                                .testTag("unlock_biometric_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Fingerprint,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Spacer(Modifier.size(8.dp))
-                            Text("Unlock with Fingerprint")
+                } else {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        headerAndBiometricBlock()
+                        if (hasPinConfigured) {
+                            Spacer(Modifier.height(16.dp))
+                            keypadBlock()
+                        }
+                        if (hasBiometricAvailable) {
+                            Spacer(Modifier.height(18.dp))
+                            Button(
+                                onClick = {
+                                    localError = null
+                                    onRequestFingerprint()
+                                },
+                                modifier = Modifier
+                                    .height(50.dp)
+                                    .testTag("unlock_biometric_button"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                ),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Fingerprint,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(Modifier.size(8.dp))
+                                Text("Unlock with Fingerprint")
+                            }
                         }
                     }
                 }

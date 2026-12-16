@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,32 +70,38 @@ fun CareHubScreen(
             }
         }
 
-        when (selectedTab) {
-            0 -> CareFluidsTab(
-                todayFluids = todayFluids,
-                allFluids = allFluids,
-                dailyLimitMl = settings.dailyFluidLimitMl,
-                onAddFluid = onAddFluid,
-                onDeleteFluid = onDeleteFluid,
-            )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            when (selectedTab) {
+                0 -> CareFluidsTab(
+                    todayFluids = todayFluids,
+                    allFluids = allFluids,
+                    dailyLimitMl = settings.dailyFluidLimitMl,
+                    onAddFluid = onAddFluid,
+                    onDeleteFluid = onDeleteFluid,
+                )
 
-            1 -> CareMedicinesTab(
-                medicines = medicines,
-                onSaveMedicine = onSaveMedicine,
-                onMarkTakenToday = onMarkMedicineTaken,
-                onToggleReminder = onToggleMedicineReminder,
-                onDeleteMedicine = onDeleteMedicine,
-                onTestChime = onTestChime,
-            )
+                1 -> CareMedicinesTab(
+                    medicines = medicines,
+                    onSaveMedicine = onSaveMedicine,
+                    onMarkTakenToday = onMarkMedicineTaken,
+                    onToggleReminder = onToggleMedicineReminder,
+                    onDeleteMedicine = onDeleteMedicine,
+                    onTestChime = onTestChime,
+                )
 
-            else -> CareLabsHistoryTab(
-                labs = labs,
-                history = history,
-                onAddLabResult = onAddLabResult,
-                onDeleteLabResult = onDeleteLabResult,
-                onSaveMedicalHistory = onSaveMedicalHistory,
-                onExportPdf = onExportPdf,
-            )
+                else -> CareLabsHistoryTab(
+                    labs = labs,
+                    history = history,
+                    onAddLabResult = onAddLabResult,
+                    onDeleteLabResult = onDeleteLabResult,
+                    onSaveMedicalHistory = onSaveMedicalHistory,
+                    onExportPdf = onExportPdf,
+                )
+            }
         }
     }
 }

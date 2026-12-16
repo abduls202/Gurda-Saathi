@@ -273,7 +273,7 @@ fun CareLabsHistoryTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = dateFmt.format(Date(lab.testDateMillis)),
                                     style = MaterialTheme.typography.titleMedium,
