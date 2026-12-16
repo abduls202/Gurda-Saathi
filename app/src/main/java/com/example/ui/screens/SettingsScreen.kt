@@ -7,6 +7,8 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,10 +18,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -62,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.preferences.AppSettings
 import com.example.notifications.MedicineAlarmScheduler
@@ -121,16 +124,8 @@ fun SettingsScreen(
 
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()) }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .widthIn(max = 760.dp),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        // 1. Security: Fingerprint & PIN App Lock
-        item {
-            SettingsCard(title = "App Lock (Fingerprint & PIN)", icon = Icons.Default.Fingerprint) {
+    val securityCard: @Composable () -> Unit = {
+        SettingsCard(title = "App Lock (Fingerprint & PIN)", icon = Icons.Default.Fingerprint) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -214,14 +209,18 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Default.Pin, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (settings.hasPinConfigured) "Change PIN" else "Set PIN Code")
+                        Text(
+                            text = if (settings.hasPinConfigured) "Change PIN" else "Set PIN Code",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     if (settings.hasPinConfigured) {
                         OutlinedButton(
                             onClick = onClearPinCode,
                             modifier = Modifier.weight(1f).testTag("settings_clear_pin_button"),
                         ) {
-                            Text("Remove PIN")
+                            Text("Remove PIN", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -236,15 +235,14 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Lock App Now")
+                        Text("Lock App Now", maxLines = 1)
                     }
                 }
             }
         }
 
-        // 2. Heavenly Chimes & Alarms
-        item {
-            SettingsCard(title = "Heavenly Chimes & Alarms", icon = Icons.Default.MusicNote) {
+    val chimesCard: @Composable () -> Unit = {
+        SettingsCard(title = "Heavenly Chimes & Alarms", icon = Icons.Default.MusicNote) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -290,12 +288,14 @@ fun SettingsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
                         onClick = onTestStartupChime,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f).testTag("settings_test_startup_chime"),
-                    ) { Text("Test Startup") }
+                    ) { Text("Test Startup", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     FilledTonalButton(
                         onClick = onTestNotificationChime,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f).testTag("settings_test_notif_chime"),
-                    ) { Text("Test Alarm") }
+                    ) { Text("Test Alarm", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
 
                 if (!canExactAlarms && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -312,15 +312,14 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Grant Exact Alarm Permission")
+                        Text("Grant Exact Alarm Permission", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
 
-        // 3. Fluid & Clinical Targets
-        item {
-            SettingsCard(title = "Fluid Allowance & Check-Ins", icon = Icons.Default.WaterDrop) {
+    val fluidsCard: @Composable () -> Unit = {
+        SettingsCard(title = "Fluid Allowance & Check-Ins", icon = Icons.Default.WaterDrop) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -359,9 +358,8 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Budget & Currency + Theme
-        item {
-            SettingsCard(title = "Budget Currency & Theme", icon = Icons.Default.Palette) {
+    val budgetThemeCard: @Composable () -> Unit = {
+        SettingsCard(title = "Budget Currency & Theme", icon = Icons.Default.Palette) {
                 Text("Currency", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(6.dp))
                 FlowRow(
@@ -416,9 +414,8 @@ fun SettingsScreen(
             }
         }
 
-        // 5. PDF Export, Offline Backup & Cloud Status
-        item {
-            SettingsCard(title = "Reports, Backup & Storage", icon = Icons.Default.Backup) {
+    val backupCard: @Composable () -> Unit = {
+        SettingsCard(title = "Reports, Backup & Storage", icon = Icons.Default.Backup) {
                 Button(
                     onClick = onExportPdf,
                     modifier = Modifier.fillMaxWidth().testTag("settings_export_pdf_button"),
@@ -434,21 +431,23 @@ fun SettingsScreen(
                             val name = "GurdaSaathi_Backup_${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.json"
                             createBackupLauncher.launch(name)
                         },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f).testTag("settings_export_backup_button"),
                     ) {
                         Icon(Icons.Default.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Export JSON")
+                        Text("Export JSON", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = {
                             restoreBackupLauncher.launch(arrayOf("application/json", "text/plain"))
                         },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f).testTag("settings_restore_backup_button"),
                     ) {
                         Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Restore JSON")
+                        Text("Restore JSON", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (settings.lastBackupTimestampMillis > 0L) {
@@ -474,6 +473,44 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val horizontalPad = ((maxWidth - 960.dp) / 2f).coerceAtLeast(16.dp)
+        val twoColumns = maxWidth >= 740.dp
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (twoColumns) {
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) { securityCard() }
+                        Box(modifier = Modifier.weight(1f)) { chimesCard() }
+                    }
+                }
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) { fluidsCard() }
+                        Box(modifier = Modifier.weight(1f)) { budgetThemeCard() }
+                    }
+                }
+                item { backupCard() }
+            } else {
+                item { securityCard() }
+                item { chimesCard() }
+                item { fluidsCard() }
+                item { budgetThemeCard() }
+                item { backupCard() }
             }
         }
     }
@@ -503,7 +540,9 @@ private fun SetupPinDialog(
         title = { Text("Set App PIN Code") },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(

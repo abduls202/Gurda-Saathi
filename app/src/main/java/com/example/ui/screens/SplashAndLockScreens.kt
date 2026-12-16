@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -157,12 +158,14 @@ fun StartupSplashScreen(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
                     color = Color.White,
+                    textAlign = if (horizAlign == Alignment.CenterHorizontally) TextAlign.Center else TextAlign.Start,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.app_tagline),
                     style = MaterialTheme.typography.titleMedium,
                     color = Color(0xFFA7F3D0),
+                    textAlign = if (horizAlign == Alignment.CenterHorizontally) TextAlign.Center else TextAlign.Start,
                 )
                 Spacer(Modifier.height(16.dp))
                 Surface(
@@ -173,6 +176,7 @@ fun StartupSplashScreen(
                         text = "Calm Care • Fluids • Labs • Medicines • Comfort",
                         style = MaterialTheme.typography.labelMedium,
                         color = Color(0xFFD0ECFF),
+                        textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
@@ -232,7 +236,7 @@ fun BiometricLockScreen(
             .padding(16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val isLandscapeCompact = maxWidth >= 560.dp && maxHeight < 540.dp && hasPinConfigured
+        val isLandscapeCompact = maxWidth >= 560.dp && maxHeight < 620.dp && hasPinConfigured
 
         val appendDigit: (String) -> Unit = { digit ->
             localError = null
@@ -383,6 +387,7 @@ fun BiometricLockScreen(
                                         else -> appendDigit(key)
                                     }
                                 },
+                                contentPadding = PaddingValues(0.dp),
                                 modifier = Modifier
                                     .size(width = keyWidth, height = keyHeight)
                                     .testTag("pin_key_$key"),
@@ -394,6 +399,7 @@ fun BiometricLockScreen(
                                         "DEL" -> "⌫"
                                         else -> key
                                     },
+                                    maxLines = 1,
                                     style = if (key.length == 1) MaterialTheme.typography.titleMedium
                                     else MaterialTheme.typography.labelMedium,
                                 )

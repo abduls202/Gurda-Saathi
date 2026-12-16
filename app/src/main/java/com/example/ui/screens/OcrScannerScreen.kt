@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -77,6 +79,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -160,23 +164,28 @@ fun OcrScannerScreen(
 
     val dateFmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()) }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .widthIn(max = 760.dp),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val isWideLandscape = maxWidth >= 560.dp
-                    val viewfinderHeight = if (isWideLandscape) 210.dp else 270.dp
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val horizontalPad = ((maxWidth - 920.dp) / 2f).coerceAtLeast(16.dp)
+        val isWideLandscape = maxWidth >= 480.dp
+        val isTabletWidth = maxWidth >= 760.dp
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val viewfinderHeight = when {
+                        isTabletWidth -> 290.dp
+                        isWideLandscape -> 220.dp
+                        else -> 260.dp
+                    }
 
                     Column(modifier = Modifier.padding(18.dp)) {
                         SectionTitleRow(
@@ -263,6 +272,7 @@ fun OcrScannerScreen(
                                             text = scanStatusMessage,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center,
                                         )
                                     }
                                 }
@@ -287,7 +297,11 @@ fun OcrScannerScreen(
                                     ) {
                                         Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text(if (cameraActive) "Pause Camera" else "Start Live OCR")
+                                        Text(
+                                            text = if (cameraActive) "Pause Camera" else "Start Live OCR",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                     FilledTonalButton(
                                         onClick = {
@@ -298,7 +312,11 @@ fun OcrScannerScreen(
                                     ) {
                                         Icon(Icons.Default.Cameraswitch, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text(if (useFrontCamera) "Front Cam" else "Back Cam")
+                                        Text(
+                                            text = if (useFrontCamera) "Front Cam" else "Back Cam",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                     FilledTonalButton(
                                         onClick = {
@@ -310,7 +328,7 @@ fun OcrScannerScreen(
                                     ) {
                                         Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Scan Photo")
+                                        Text("Scan Photo", maxLines = 1)
                                     }
                                     OutlinedButton(
                                         onClick = {
@@ -320,7 +338,7 @@ fun OcrScannerScreen(
                                     ) {
                                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Manual")
+                                        Text("Manual", maxLines = 1)
                                     }
                                     TextButton(
                                         onClick = {
@@ -332,7 +350,7 @@ fun OcrScannerScreen(
                                         },
                                         modifier = Modifier.testTag("ocr_sample_readout_button"),
                                     ) {
-                                        Text("Test Fresenius Sample")
+                                        Text("Test Fresenius Sample", maxLines = 1)
                                     }
                                 }
 
@@ -380,7 +398,6 @@ fun OcrScannerScreen(
                     }
                 }
             }
-        }
 
         item {
             SectionTitleRow(
@@ -461,6 +478,7 @@ fun OcrScannerScreen(
                 }
             }
         }
+    }
     }
 
     pendingReviewReadout?.let { captured ->
@@ -605,12 +623,44 @@ private fun DialysisCameraPreview(
             },
         )
 
-        // Targeting frame overlay
+        // Top-right lens & torch quick controls so bottom bar never crowds in landscape
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.50f)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (hasFlash) {
+                IconButton(onClick = onToggleTorch) {
+                    Icon(
+                        imageVector = if (torchEnabled) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
+                        contentDescription = "Toggle flashlight",
+                        tint = Color.White,
+                    )
+                }
+            }
+            IconButton(
+                onClick = onToggleCameraLens,
+                modifier = Modifier.testTag("ocr_preview_flip_camera_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Cameraswitch,
+                    contentDescription = if (useFrontCamera) "Switch to back camera" else "Switch to front camera",
+                    tint = Color.White,
+                )
+            }
+        }
+
+        // Targeting frame overlay positioned cleanly above bottom control bar
+        val reticleHeight = (previewHeight - 86.dp).coerceIn(82.dp, 146.dp)
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
-                .fillMaxWidth(0.84f)
-                .height(150.dp)
+                .padding(bottom = 44.dp, top = 8.dp)
+                .fillMaxWidth(0.82f)
+                .height(reticleHeight)
                 .border(2.dp, BrandCyanGlow.copy(alpha = 0.85f), RoundedCornerShape(14.dp)),
         )
 
@@ -618,42 +668,22 @@ private fun DialysisCameraPreview(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.55f))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .background(Color.Black.copy(alpha = 0.58f))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (hasFlash) {
-                    IconButton(onClick = onToggleTorch) {
-                        Icon(
-                            imageVector = if (torchEnabled) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
-                            contentDescription = "Toggle flashlight",
-                            tint = Color.White,
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = onToggleCameraLens,
-                    modifier = Modifier.testTag("ocr_preview_flip_camera_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Cameraswitch,
-                        contentDescription = if (useFrontCamera) "Switch to back camera" else "Switch to front camera",
-                        tint = Color.White,
-                    )
-                }
-            }
             Button(
                 onClick = onManualCapture,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 modifier = Modifier.testTag("ocr_capture_now_button"),
             ) {
                 Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Capture")
+                Text("Capture", maxLines = 1)
             }
             TextButton(onClick = onStopCamera) {
-                Text("Close", color = Color.White)
+                Text("Close", color = Color.White, maxLines = 1)
             }
         }
     }
@@ -685,7 +715,9 @@ private fun ConfirmDialysisCaptureDialog(
         title = { Text("Verify Dialysis Machine Data") },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedTextField(

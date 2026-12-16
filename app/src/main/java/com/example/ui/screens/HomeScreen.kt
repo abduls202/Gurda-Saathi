@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,6 +47,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.DialysisSessionEntity
@@ -118,13 +118,16 @@ fun HomeScreen(
 
     val patientDisplay = history?.patientName?.takeIf { it.isNotBlank() } ?: "Saathi"
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .widthIn(max = 720.dp),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val horizontalPad = ((maxWidth - 960.dp) / 2f).coerceAtLeast(16.dp)
+        val isTabletTwoCol = maxWidth >= 740.dp
+        val wideToolRow = maxWidth >= 520.dp
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         // 1. Hero Welcome + Daily Fluid Allowance Card
         item {
             GurdaGradientBanner {
@@ -201,8 +204,8 @@ fun HomeScreen(
             }
         }
 
-        // 2. Fluid Ring + Quick 1-Tap Sips
-        item {
+        // 2 & 3. Fluid Ring + Medicine Schedule (2-column on tablets, stacked on phones)
+        val fluidLogCard: @Composable () -> Unit = {
             Card(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -217,19 +220,19 @@ fun HomeScreen(
                             FilledTonalButton(
                                 onClick = onOpenFluids,
                                 modifier = Modifier.testTag("home_fluid_history_button"),
-                            ) { Text("Details") }
+                            ) { Text("Details", maxLines = 1) }
                         },
                     )
                     Spacer(Modifier.height(16.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         FluidProgressRing(
                             consumedMl = consumedMl,
                             limitMl = settings.dailyFluidLimitMl,
-                            size = 118.dp,
+                            size = 114.dp,
                             strokeWidth = 11.dp,
                         )
                         Column(
@@ -270,8 +273,7 @@ fun HomeScreen(
             }
         }
 
-        // 3. Next Medicine Dose Hook Card
-        item {
+        val medicineScheduleCard: @Composable () -> Unit = {
             Card(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -286,7 +288,7 @@ fun HomeScreen(
                             FilledTonalButton(
                                 onClick = onOpenMedicines,
                                 modifier = Modifier.testTag("home_open_medicines_button"),
-                            ) { Text("All") }
+                            ) { Text("All", maxLines = 1) }
                         },
                     )
                     Spacer(Modifier.height(12.dp))
@@ -332,13 +334,18 @@ fun HomeScreen(
                                     Text(
                                         text = "${nextMedicine.name} • $catLabel",
                                         style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = "${nextMedicine.dosage} at $timeText",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                                Spacer(Modifier.width(8.dp))
                                 Button(
                                     onClick = { onMarkMedicineTaken(nextMedicine.id) },
                                     modifier = Modifier.testTag("home_mark_medicine_taken"),
@@ -346,13 +353,32 @@ fun HomeScreen(
                                         containerColor = MaterialTheme.colorScheme.primary,
                                     ),
                                 ) {
-                                    Text("Taken")
+                                    Text("Taken", maxLines = 1)
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+
+        if (isTabletTwoCol) {
+            item {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    androidx.compose.foundation.layout.Box(modifier = Modifier.weight(1f)) {
+                        fluidLogCard()
+                    }
+                    androidx.compose.foundation.layout.Box(modifier = Modifier.weight(1f)) {
+                        medicineScheduleCard()
+                    }
+                }
+            }
+        } else {
+            item { fluidLogCard() }
+            item { medicineScheduleCard() }
         }
 
         // 4. Quick Actions Grid (OCR Machine Scanner, PDF Export, Labs, Budget)
@@ -362,16 +388,57 @@ fun HomeScreen(
                 subtitle = "One-tap access during dialysis or clinic visits",
             )
             Spacer(Modifier.height(10.dp))
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val wideRow = maxWidth >= 560.dp
-                if (wideRow) {
+            if (wideToolRow) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    ActionShortcutCard(
+                        icon = Icons.Default.DocumentScanner,
+                        title = "Scan",
+                        subtitle = "Fresenius OCR",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onClick = onOpenScanner,
+                        modifier = Modifier.weight(1f).testTag("home_shortcut_scan"),
+                    )
+                    ActionShortcutCard(
+                        icon = Icons.Default.PictureAsPdf,
+                        title = "Export PDF",
+                        subtitle = "Doctor Report",
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        onClick = onExportPdf,
+                        modifier = Modifier.weight(1f).testTag("home_shortcut_pdf"),
+                    )
+                    ActionShortcutCard(
+                        icon = Icons.Default.Biotech,
+                        title = "Labs",
+                        subtitle = latestLab?.creatinineMgDl?.let { "Cr $it mg/dL" } ?: "Add panel",
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        onClick = onOpenLabs,
+                        modifier = Modifier.weight(1f).testTag("home_shortcut_labs"),
+                    )
+                    ActionShortcutCard(
+                        icon = Icons.Default.AccountBalanceWallet,
+                        title = "Budget",
+                        subtitle = "${settings.currencyCode} ${String.format(Locale.US, "%.0f", currentMonthExpenses)} mo",
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = onOpenBudget,
+                        modifier = Modifier.weight(1f).testTag("home_shortcut_budget"),
+                    )
+                }
+            } else {
+                Column {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         ActionShortcutCard(
                             icon = Icons.Default.DocumentScanner,
-                            title = "Scan",
+                            title = "Scan Machine",
                             subtitle = "Fresenius OCR",
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -387,9 +454,15 @@ fun HomeScreen(
                             onClick = onExportPdf,
                             modifier = Modifier.weight(1f).testTag("home_shortcut_pdf"),
                         )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         ActionShortcutCard(
                             icon = Icons.Default.Biotech,
-                            title = "Labs",
+                            title = "Lab Results",
                             subtitle = latestLab?.creatinineMgDl?.let { "Cr $it mg/dL" } ?: "Add panel",
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -398,63 +471,13 @@ fun HomeScreen(
                         )
                         ActionShortcutCard(
                             icon = Icons.Default.AccountBalanceWallet,
-                            title = "Budget",
+                            title = "Care Budget",
                             subtitle = "${settings.currencyCode} ${String.format(Locale.US, "%.0f", currentMonthExpenses)} mo",
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             onClick = onOpenBudget,
                             modifier = Modifier.weight(1f).testTag("home_shortcut_budget"),
                         )
-                    }
-                } else {
-                    Column {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            ActionShortcutCard(
-                                icon = Icons.Default.DocumentScanner,
-                                title = "Scan Machine",
-                                subtitle = "Fresenius OCR",
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                onClick = onOpenScanner,
-                                modifier = Modifier.weight(1f).testTag("home_shortcut_scan"),
-                            )
-                            ActionShortcutCard(
-                                icon = Icons.Default.PictureAsPdf,
-                                title = "Export PDF",
-                                subtitle = "Doctor Report",
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                onClick = onExportPdf,
-                                modifier = Modifier.weight(1f).testTag("home_shortcut_pdf"),
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            ActionShortcutCard(
-                                icon = Icons.Default.Biotech,
-                                title = "Lab Results",
-                                subtitle = latestLab?.creatinineMgDl?.let { "Cr $it mg/dL" } ?: "Add panel",
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                onClick = onOpenLabs,
-                                modifier = Modifier.weight(1f).testTag("home_shortcut_labs"),
-                            )
-                            ActionShortcutCard(
-                                icon = Icons.Default.AccountBalanceWallet,
-                                title = "Care Budget",
-                                subtitle = "${settings.currencyCode} ${String.format(Locale.US, "%.0f", currentMonthExpenses)} mo",
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                onClick = onOpenBudget,
-                                modifier = Modifier.weight(1f).testTag("home_shortcut_budget"),
-                            )
-                        }
                     }
                 }
             }
@@ -541,6 +564,7 @@ fun HomeScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -555,11 +579,11 @@ private fun QuickSipButton(
         onClick = onClick,
         modifier = modifier.height(54.dp),
         shape = MaterialTheme.shapes.medium,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(sub, style = MaterialTheme.typography.labelSmall)
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -582,14 +606,21 @@ private fun ActionShortcutCard(
             .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Icon(imageVector = icon, contentDescription = title, modifier = Modifier.size(28.dp))
             Spacer(Modifier.height(10.dp))
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = contentColor.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

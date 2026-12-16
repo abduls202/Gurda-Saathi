@@ -142,15 +142,18 @@ fun ComfortScreen(
     }
 
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .widthIn(max = 760.dp),
+        modifier = modifier.fillMaxSize(),
     ) {
         val isCompactHeight = maxHeight < 420.dp
+        val horizontalPad = ((maxWidth - 880.dp) / 2f).coerceAtLeast(16.dp)
 
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
+                    .widthIn(max = 760.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 6.dp else 10.dp),
             ) {
@@ -168,7 +171,7 @@ fun ComfortScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item {
@@ -253,6 +256,7 @@ fun ComfortScreen(
                                 }
                             }
                         }
+                        Spacer(Modifier.width(10.dp))
                         FilledTonalButton(
                             onClick = { triggerOnlineSync() },
                             enabled = !syncState.isSyncing,
@@ -271,7 +275,10 @@ fun ComfortScreen(
                                 )
                             }
                             Spacer(Modifier.width(6.dp))
-                            Text(if (syncState.isSyncing) "Syncing" else "New Insights")
+                            Text(
+                                text = if (syncState.isSyncing) "Syncing" else "New Insights",
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
@@ -363,7 +370,7 @@ fun ComfortScreen(
 
                 1 -> {
                     items(syncState.stories, key = { it.id }) { story ->
-                        var expanded by remember { mutableStateOf(true) }
+                        var expanded by rememberSaveable(story.id) { mutableStateOf(true) }
                         Card(
                             shape = MaterialTheme.shapes.large,
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

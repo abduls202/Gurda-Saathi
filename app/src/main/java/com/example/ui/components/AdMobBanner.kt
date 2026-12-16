@@ -106,7 +106,10 @@ fun AdMobAdaptiveBanner(
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     if (isLoaded) {
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -124,10 +127,12 @@ fun AdMobAdaptiveBanner(
                                 .wrapContentHeight()
                         },
                     ) {
-                        AndroidView(
-                            factory = { adView },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        androidx.compose.runtime.key(adView) {
+                            AndroidView(
+                                factory = { adView },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }

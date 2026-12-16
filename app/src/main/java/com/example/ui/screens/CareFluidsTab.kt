@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +50,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.FluidEntryEntity
 import com.example.ui.components.EmptyStateCard
@@ -90,71 +93,117 @@ fun CareFluidsTab(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item {
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val horizontalPad = ((maxWidth - 880.dp) / 2f).coerceAtLeast(16.dp)
+        val useSideBySideBalance = maxWidth >= 500.dp
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    SectionTitleRow(
-                        title = "Daily Fluid Balance",
-                        subtitle = "Target limit: $dailyLimitMl mL (adjustable in Settings)",
-                        trailing = {
-                            Button(
-                                onClick = { showAddDialog = true },
-                                modifier = Modifier.testTag("fluid_add_custom_button"),
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Custom")
-                            }
-                        },
-                    )
-                    Spacer(Modifier.height(18.dp))
-                    FluidProgressRing(
-                        consumedMl = consumedToday,
-                        limitMl = dailyLimitMl,
-                        size = 152.dp,
-                        strokeWidth = 14.dp,
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        listOf(
+                        SectionTitleRow(
+                            title = "Daily Fluid Balance",
+                            subtitle = "Target limit: $dailyLimitMl mL (adjustable in Settings)",
+                            trailing = {
+                                Button(
+                                    onClick = { showAddDialog = true },
+                                    modifier = Modifier.testTag("fluid_add_custom_button"),
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Custom", maxLines = 1)
+                                }
+                            },
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        val presets = listOf(
                             Triple(50, "Sip", "Water"),
                             Triple(150, "Tea", "Tea / Chai"),
                             Triple(200, "Soup", "Broth / Soup"),
                             Triple(250, "Glass", "Water"),
-                        ).forEach { (ml, label, bev) ->
-                            FilledTonalButton(
-                                onClick = { onAddFluid(ml, bev, "") },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("fluid_preset_$ml"),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                        )
+                        if (useSideBySideBalance) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("+$ml", style = MaterialTheme.typography.labelLarge)
-                                    Text(label, style = MaterialTheme.typography.labelSmall)
+                                FluidProgressRing(
+                                    consumedMl = consumedToday,
+                                    limitMl = dailyLimitMl,
+                                    size = 136.dp,
+                                    strokeWidth = 12.dp,
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    presets.chunked(2).forEach { pair ->
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            pair.forEach { (ml, label, bev) ->
+                                                FilledTonalButton(
+                                                    onClick = { onAddFluid(ml, bev, "") },
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("fluid_preset_$ml"),
+                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                                ) {
+                                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                        Text("+$ml mL", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            FluidProgressRing(
+                                consumedMl = consumedToday,
+                                limitMl = dailyLimitMl,
+                                size = 152.dp,
+                                strokeWidth = 14.dp,
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                presets.forEach { (ml, label, bev) ->
+                                    FilledTonalButton(
+                                        onClick = { onAddFluid(ml, bev, "") },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("fluid_preset_$ml"),
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("+$ml", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
         // 7-day trend chart
         item {
@@ -274,6 +323,7 @@ fun CareFluidsTab(
             }
         }
     }
+    }
 
     if (showAddDialog) {
         AddCustomFluidDialog(
@@ -302,7 +352,9 @@ private fun AddCustomFluidDialog(
         title = { Text("Log Fluid Intake") },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 OutlinedTextField(

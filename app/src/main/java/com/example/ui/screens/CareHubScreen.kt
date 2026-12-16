@@ -48,12 +48,12 @@ fun CareHubScreen(
     val tabs = listOf("Fluids", "Medicines", "Labs & History")
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .widthIn(max = 760.dp),
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
     ) {
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier
+                .widthIn(max = 760.dp)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {

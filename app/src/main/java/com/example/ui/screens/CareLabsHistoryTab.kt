@@ -2,13 +2,17 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -81,11 +85,14 @@ fun CareLabsHistoryTab(
         labs.mapNotNull { it.creatinineMgDl }.reversed().takeLast(8)
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val horizontalPad = ((maxWidth - 880.dp) / 2f).coerceAtLeast(16.dp)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         // 1. Medical History Summary Card
         item {
             Card(
@@ -95,18 +102,22 @@ fun CareLabsHistoryTab(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
+                    @OptIn(ExperimentalLayoutApi::class)
                     SectionTitleRow(
                         title = "Medical History",
                         subtitle = "Saved offline for clinic visits & PDF reports",
                         trailing = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 OutlinedButton(
                                     onClick = onExportPdf,
                                     modifier = Modifier.testTag("labs_export_pdf_button"),
                                 ) {
                                     Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("PDF")
+                                    Text("PDF", maxLines = 1)
                                 }
                                 FilledTonalButton(
                                     onClick = { showEditHistory = true },
@@ -114,7 +125,7 @@ fun CareLabsHistoryTab(
                                 ) {
                                     Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Edit")
+                                    Text("Edit", maxLines = 1)
                                 }
                             }
                         },
@@ -323,6 +334,7 @@ fun CareLabsHistoryTab(
                 }
             }
         }
+        }
     }
 
     if (showAddLab) {
@@ -371,7 +383,9 @@ private fun AddLabResultDialog(
         title = { Text("Record Lab Panel") },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedTextField(
@@ -467,7 +481,9 @@ private fun EditMedicalHistoryDialog(
         title = { Text("Medical History Profile") },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedTextField(

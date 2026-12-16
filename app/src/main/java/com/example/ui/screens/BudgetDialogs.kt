@@ -1,12 +1,11 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +36,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AddExpenseDialog(
     currencyCode: String,
@@ -58,20 +58,21 @@ internal fun AddExpenseDialog(
         },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     ExpenseCategory.entries.forEach { cat ->
                         FilterChip(
                             selected = category == cat,
                             onClick = { category = cat },
-                            label = { Text(cat.label) },
+                            label = { Text(cat.label, maxLines = 1) },
                         )
                     }
                 }
@@ -158,7 +159,9 @@ internal fun AddSavingsDialog(
         title = { Text("Add to Savings") },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
@@ -281,7 +284,9 @@ internal fun ConfigureAllowanceDialog(
         title = { Text("Allowance & Cycle Setup") },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
@@ -321,28 +326,27 @@ internal fun ConfigureAllowanceDialog(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     OutlinedButton(onClick = {
                         nextDateMillis = defaultNextAllowanceMillis("WEEKLY")
-                    }) { Text("+7 Days") }
+                    }) { Text("+7 Days", maxLines = 1) }
                     OutlinedButton(onClick = {
                         val cal = Calendar.getInstance().apply {
                             timeInMillis = nextDateMillis
                             add(Calendar.DAY_OF_YEAR, 1)
                         }
                         nextDateMillis = cal.timeInMillis
-                    }) { Text("+1 Day") }
+                    }) { Text("+1 Day", maxLines = 1) }
                     OutlinedButton(onClick = {
                         nextDateMillis = defaultNextAllowanceMillis("MONTHLY")
-                    }) { Text("+1 Month") }
+                    }) { Text("+1 Month", maxLines = 1) }
                     OutlinedButton(onClick = {
                         nextDateMillis = defaultNextAllowanceMillis("YEARLY")
-                    }) { Text("+1 Year") }
+                    }) { Text("+1 Year", maxLines = 1) }
                 }
             }
         },

@@ -3,7 +3,11 @@ package com.example.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -55,6 +58,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AllowanceCycle
 import com.example.data.local.ExpenseCategory
@@ -158,13 +162,14 @@ fun BudgetScreen(
         else expenses.filter { it.category == selectedCategory.name }
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .widthIn(max = 760.dp),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val horizontalPad = ((maxWidth - 920.dp) / 2f).coerceAtLeast(16.dp)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         // 1. Allowance, Remaining Balance & Savings Banner
         item {
             GurdaGradientBanner {
@@ -279,30 +284,33 @@ fun BudgetScreen(
                         addExpenseInitialCategory = ExpenseCategory.DIALYSIS
                         showAddExpenseDialog = true
                     },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     modifier = Modifier.weight(1f).testTag("budget_add_expense_button"),
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Spend", maxLines = 1)
+                    Text("Spend", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 FilledTonalButton(
                     onClick = {
                         addExpenseInitialCategory = ExpenseCategory.FOOD
                         showAddExpenseDialog = true
                     },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     modifier = Modifier.weight(1f).testTag("budget_add_meal_button"),
                 ) {
                     Icon(Icons.Default.Restaurant, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Meal", maxLines = 1)
+                    Text("Meal", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 FilledTonalButton(
                     onClick = { showAddSavingsDialog = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     modifier = Modifier.weight(1f).testTag("budget_add_saving_button"),
                 ) {
                     Icon(Icons.Default.Savings, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Save", maxLines = 1)
+                    Text("Save", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -468,19 +476,23 @@ fun BudgetScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(saving.title, style = MaterialTheme.typography.titleSmall)
                             Spacer(Modifier.height(2.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                StatusPill(
-                                    text = cycleLabel,
-                                    containerColor = PositiveEmeraldContainer,
-                                    contentColor = PositiveEmerald,
-                                )
+                                Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                                    StatusPill(
+                                        text = cycleLabel,
+                                        containerColor = PositiveEmeraldContainer,
+                                        contentColor = PositiveEmerald,
+                                    )
+                                }
                                 Text(
                                     text = dateFmt.format(Date(saving.dateMillis)),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.align(Alignment.CenterVertically),
                                 )
                             }
                             if (saving.notes.isNotBlank()) {
@@ -580,19 +592,23 @@ fun BudgetScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(expense.title, style = MaterialTheme.typography.titleSmall)
                             Spacer(Modifier.height(2.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                StatusPill(
-                                    text = cat.label,
-                                    containerColor = if (isFood) WarningAmberContainer else MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = if (isFood) WarningAmber else MaterialTheme.colorScheme.onSecondaryContainer,
-                                )
+                                Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                                    StatusPill(
+                                        text = cat.label,
+                                        containerColor = if (isFood) WarningAmberContainer else MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = if (isFood) WarningAmber else MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
                                 Text(
                                     text = dateFmt.format(Date(expense.dateMillis)),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.align(Alignment.CenterVertically),
                                 )
                             }
                             if (expense.notes.isNotBlank()) {
@@ -620,6 +636,7 @@ fun BudgetScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -680,6 +697,7 @@ private fun BannerMetricBox(
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFFD0ECFF),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(2.dp))
             Text(
@@ -687,6 +705,7 @@ private fun BannerMetricBox(
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = Color.White,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

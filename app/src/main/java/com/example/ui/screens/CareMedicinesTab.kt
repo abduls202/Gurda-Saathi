@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -90,11 +92,14 @@ fun CareMedicinesTab(
         else medicines.filter { it.category == selectedCategoryFilter.name }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val horizontalPad = ((maxWidth - 880.dp) / 2f).coerceAtLeast(16.dp)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         item {
             SectionTitleRow(
                 title = "Doctor's Medicines",
@@ -222,20 +227,24 @@ fun CareMedicinesTab(
                         }
 
                         Spacer(Modifier.height(12.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            StatusPill(
-                                text = "Alarm $timeStr",
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                icon = Icons.Default.Alarm,
-                            )
+                            Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                                StatusPill(
+                                    text = "Alarm $timeStr",
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    icon = Icons.Default.Alarm,
+                                )
+                            }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.align(Alignment.CenterVertically),
                             ) {
                                 IconButton(
                                     onClick = {
@@ -264,7 +273,7 @@ fun CareMedicinesTab(
                                         onClick = { onMarkTakenToday(med.id) },
                                         modifier = Modifier.testTag("mark_med_taken_${med.id}"),
                                     ) {
-                                        Text("Take Now")
+                                        Text("Take Now", maxLines = 1)
                                     }
                                 }
                             }
@@ -272,6 +281,7 @@ fun CareMedicinesTab(
                     }
                 }
             }
+        }
         }
     }
 
@@ -318,7 +328,9 @@ private fun AddEditMedicineDialog(
         title = { Text(if (initial == null) "Add Prescribed Medicine" else "Edit Medicine") },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .imePadding()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 FlowRow(
@@ -409,7 +421,7 @@ private fun AddEditMedicineDialog(
             title = { Text("Select Reminder Time") },
             text = {
                 BoxWithConstraints {
-                    val useCompactInput = maxHeight < 340.dp
+                    val useCompactInput = maxHeight < 420.dp || maxWidth < 310.dp
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,

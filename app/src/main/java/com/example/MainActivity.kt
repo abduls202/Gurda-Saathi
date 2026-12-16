@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -297,11 +298,16 @@ private fun GurdaSaathiRoot(
             topBar = {
                 CenterAlignedTopAppBar(
                     expandedHeight = if (isCompactHeight) 48.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
+                    windowInsets = WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                    ),
                     title = {
                         Text(
                             text = if (showingSettings) stringResource(R.string.action_settings)
                             else stringResource(R.string.app_name),
                             style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     navigationIcon = {
@@ -354,7 +360,11 @@ private fun GurdaSaathiRoot(
                             if (showBanner) {
                                 AdMobAdaptiveBanner()
                             }
-                            NavigationBar {
+                            NavigationBar(
+                                windowInsets = WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                                ),
+                            ) {
                                 MainTab.entries.forEach { tab ->
                                     val selected = activeTab == tab
                                     NavigationBarItem(
@@ -366,7 +376,13 @@ private fun GurdaSaathiRoot(
                                                 contentDescription = stringResource(tab.labelRes),
                                             )
                                         },
-                                        label = { Text(stringResource(tab.labelRes), maxLines = 1) },
+                                        label = {
+                                            Text(
+                                                text = stringResource(tab.labelRes),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
                                         modifier = Modifier.testTag("bottom_nav_${tab.route}"),
                                     )
                                 }
