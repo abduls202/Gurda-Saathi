@@ -206,9 +206,9 @@ object ComfortSyncRepository {
             isOnline = online,
             lastSyncedMillis = lastSynced,
             syncStatusMessage = when {
-                lastSynced > 0L && online -> "Connected • Synced latest verses & insights"
+                lastSynced > 0L && online -> "Connected • Tap New Insights to update"
                 lastSynced > 0L -> "Offline • Showing latest synced cache"
-                online -> "Connected • Ready to sync"
+                online -> "Connected • Tap New Insights to fetch online"
                 else -> "Offline library ready"
             },
         )

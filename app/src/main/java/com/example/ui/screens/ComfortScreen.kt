@@ -50,7 +50,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -100,27 +99,31 @@ fun ComfortScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (ComfortSyncRepository.isNetworkConnected(context)) {
-            triggerOnlineSync()
-        }
-    }
-
     DisposableEffect(context) {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 scope.launch {
-                    syncState = syncState.copy(isSyncing = true, isOnline = true)
-                    syncState = ComfortSyncRepository.syncOnlineContent(context)
+                    if (!syncState.isSyncing) {
+                        syncState = syncState.copy(
+                            isOnline = true,
+                            syncStatusMessage = if (syncState.lastSyncedMillis > 0L) {
+                                "Connected • Tap New Insights to update"
+                            } else {
+                                "Connected • Tap New Insights to fetch online"
+                            },
+                        )
+                    }
                 }
             }
 
             override fun onLost(network: Network) {
-                syncState = syncState.copy(
-                    isOnline = false,
-                    syncStatusMessage = "Offline • Showing cached verses & duas",
-                )
+                scope.launch {
+                    syncState = syncState.copy(
+                        isOnline = false,
+                        syncStatusMessage = "Offline • Showing cached verses & duas",
+                    )
+                }
             }
         }
         val registered = runCatching {
