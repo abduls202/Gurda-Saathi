@@ -27,9 +27,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
@@ -78,6 +79,8 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    userEmail: String?,
+    onSignOut: () -> Unit,
     onSetFingerprintLock: (Boolean) -> Unit,
     onSetPinCode: (String) -> Unit,
     onSetPinLockEnabled: (Boolean) -> Unit,
@@ -102,6 +105,7 @@ fun SettingsScreen(
     val biometricStatus = remember { BiometricHelper.checkAvailability(context) }
     val canExactAlarms = remember { MedicineAlarmScheduler.canScheduleExactAlarms(context) }
     var showPinSetupDialog by remember { mutableStateOf(false) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
 
     var fluidLimitInput by remember(settings.dailyFluidLimitMl) {
         mutableStateOf(settings.dailyFluidLimitMl.toString())
@@ -461,17 +465,30 @@ fun SettingsScreen(
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.CloudOff,
+                        imageVector = Icons.Default.CloudDone,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Offline SQLite storage is active. Cloud sync via Firebase was skipped during setup; use Export/Restore JSON anytime to transfer records.",
+                        text = "Cloud Sync Active (${userEmail ?: "Google Account"}). Your records stay safely backed up across app reinstalls & updates.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { showSignOutDialog = true },
+                    modifier = Modifier.fillMaxWidth().testTag("settings_sign_out_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Sign Out of Google Account")
                 }
             }
         }
@@ -521,6 +538,31 @@ fun SettingsScreen(
             onSave = { newPin ->
                 onSetPinCode(newPin)
                 showPinSetupDialog = false
+            },
+        )
+    }
+
+    if (showSignOutDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            title = { Text("Sign Out?") },
+            text = {
+                Text(
+                    text = "Your data remains safely stored in Google Cloud (${userEmail ?: "your account"}). You can sign back in anytime to restore everything.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutDialog = false
+                        onSignOut()
+                    },
+                    modifier = Modifier.testTag("confirm_sign_out_button"),
+                ) { Text("Sign Out") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutDialog = false }) { Text("Cancel") }
             },
         )
     }

@@ -69,6 +69,9 @@ interface LabResultDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(result: LabResultEntity): Long
 
+    @Update
+    suspend fun update(result: LabResultEntity)
+
     @Query("DELETE FROM lab_results WHERE id = :id")
     suspend fun deleteById(id: Long)
 
@@ -86,6 +89,9 @@ interface DialysisSessionDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(session: DialysisSessionEntity): Long
+
+    @Update
+    suspend fun update(session: DialysisSessionEntity)
 
     @Query("DELETE FROM dialysis_sessions WHERE id = :id")
     suspend fun deleteById(id: Long)

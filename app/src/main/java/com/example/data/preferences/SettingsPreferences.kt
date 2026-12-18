@@ -181,4 +181,45 @@ class SettingsPreferences(private val context: Context) {
     suspend fun updateLastBackupTimestamp(millis: Long) {
         context.dataStore.edit { it[Keys.LAST_BACKUP] = millis.toString() }
     }
+
+    suspend fun isCloudMigrationDone(uid: String): Boolean {
+        val key = booleanPreferencesKey("cloud_migrated_$uid")
+        return context.dataStore.data.map { it[key] ?: false }.first()
+    }
+
+    suspend fun markCloudMigrationDone(uid: String) {
+        val key = booleanPreferencesKey("cloud_migrated_$uid")
+        context.dataStore.edit { it[key] = true }
+    }
+
+    suspend fun applyRemoteSettings(
+        dailyFluidLimitMl: Int,
+        monthlyBudget: Double,
+        allowanceCycle: String,
+        allowanceAmount: Double,
+        nextAllowanceMillis: Long,
+        currencyCode: String,
+        themeMode: String,
+        startupChimeEnabled: Boolean,
+        notificationChimeEnabled: Boolean,
+        chimeVolume: Float,
+        hydrationReminderEnabled: Boolean,
+        hydrationReminderHours: Int,
+    ) {
+        context.dataStore.edit {
+            it[Keys.DAILY_FLUID_LIMIT_ML] = dailyFluidLimitMl.coerceIn(300, 4000)
+            it[Keys.MONTHLY_BUDGET] = monthlyBudget.coerceAtLeast(0.0)
+            it[Keys.ALLOWANCE_CYCLE] = allowanceCycle
+            it[Keys.ALLOWANCE_AMOUNT] = allowanceAmount.coerceAtLeast(0.0)
+            it[Keys.NEXT_ALLOWANCE_MS] = nextAllowanceMillis.toString()
+            it[Keys.CURRENCY_CODE] = currencyCode
+            it[Keys.THEME_MODE] = themeMode
+            it[Keys.STARTUP_CHIME] = startupChimeEnabled
+            it[Keys.NOTIFICATION_CHIME] = notificationChimeEnabled
+            it[Keys.CHIME_VOLUME] = chimeVolume.coerceIn(0f, 1f)
+            it[Keys.HYDRATION_REMINDER] = hydrationReminderEnabled
+            it[Keys.HYDRATION_HOURS] = hydrationReminderHours.coerceIn(1, 12)
+        }
+    }
 }
+

@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -51,7 +53,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,8 +87,8 @@ fun ComfortScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var sectionIndex by rememberSaveable { mutableIntStateOf(0) }
     val sections = listOf("Quranic Verses", "Prophets' Trials", "Healing Duas")
+    val pagerState = rememberPagerState(initialPage = 0) { sections.size }
     var syncState by remember { mutableStateOf(ComfortSyncRepository.loadCachedState(context)) }
     val syncFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
 
@@ -147,16 +148,20 @@ fun ComfortScreen(
         val isCompactHeight = maxHeight < 460.dp
         val horizontalPad = ((maxWidth - 880.dp) / 2f).coerceAtLeast(16.dp)
 
-        val sectionSwitcher: @Composable (Modifier) -> Unit = { switcherMod ->
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             SingleChoiceSegmentedButtonRow(
-                modifier = switcherMod
+                modifier = Modifier
                     .widthIn(max = 760.dp)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = if (isCompactHeight) 4.dp else 10.dp),
             ) {
                 sections.forEachIndexed { idx, title ->
                     SegmentedButton(
-                        selected = sectionIndex == idx,
-                        onClick = { sectionIndex = idx },
+                        selected = pagerState.currentPage == idx,
+                        onClick = { scope.launch { pagerState.animateScrollToPage(idx) } },
                         shape = SegmentedButtonDefaults.itemShape(index = idx, count = sections.size),
                         modifier = Modifier.testTag("comfort_tab_$idx"),
                     ) {
@@ -164,45 +169,17 @@ fun ComfortScreen(
                     }
                 }
             }
-        }
 
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (!isCompactHeight) {
-                sectionSwitcher(
-                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                )
-            }
-
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (isCompactHeight) {
-                    item {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            sectionSwitcher(Modifier)
-                        }
-                    }
-                }
-                item {
-                    Card(
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth(),
+            val heroBannerCard: @Composable () -> Unit = {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (isCompactHeight) 104.dp else 142.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(if (isCompactHeight) 108.dp else 146.dp),
-                        ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_comfort_banner_1797155544617),
                             contentDescription = "Serene healing and mercy illustration",
@@ -212,7 +189,7 @@ fun ComfortScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(16.dp),
+                                .padding(14.dp),
                             contentAlignment = Alignment.BottomStart,
                         ) {
                             Surface(
@@ -237,7 +214,7 @@ fun ComfortScreen(
                 }
             }
 
-            item {
+            val manualSyncBar: @Composable () -> Unit = {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -303,228 +280,244 @@ fun ComfortScreen(
                 }
             }
 
-            when (sectionIndex) {
-                0 -> {
-                    items(syncState.verses, key = { it.id }) { verse ->
-                        Card(
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(18.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) { page ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = horizontalPad, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    item(key = "banner_$page") { heroBannerCard() }
+                    item(key = "sync_bar_$page") { manualSyncBar() }
+
+                    when (page) {
+                        0 -> {
+                            items(syncState.verses, key = { it.id }) { verse ->
+                                Card(
+                                    shape = MaterialTheme.shapes.large,
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    StatusPill(
-                                        text = verse.surahRef,
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        icon = Icons.AutoMirrored.Filled.MenuBook,
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(
-                                                    Intent.EXTRA_TEXT,
-                                                    "${verse.arabic}\n${verse.translation}\n— ${verse.surahRef}\n\nShared via Gurda Saathi"
-                                                )
+                                    Column(modifier = Modifier.padding(18.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            StatusPill(
+                                                text = verse.surahRef,
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                icon = Icons.AutoMirrored.Filled.MenuBook,
+                                            )
+                                            IconButton(
+                                                onClick = {
+                                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/plain"
+                                                        putExtra(
+                                                            Intent.EXTRA_TEXT,
+                                                            "${verse.arabic}\n${verse.translation}\n— ${verse.surahRef}\n\nShared via Gurda Saathi"
+                                                        )
+                                                    }
+                                                    context.startActivity(Intent.createChooser(shareIntent, "Share Verse"))
+                                                },
+                                                modifier = Modifier.testTag("share_verse_${verse.id}"),
+                                            ) {
+                                                Icon(Icons.Default.Share, contentDescription = "Share verse")
                                             }
-                                            context.startActivity(Intent.createChooser(shareIntent, "Share Verse"))
-                                        },
-                                        modifier = Modifier.testTag("share_verse_${verse.id}"),
-                                    ) {
-                                        Icon(Icons.Default.Share, contentDescription = "Share verse")
-                                    }
-                                }
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    text = verse.theme,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    text = verse.arabic,
-                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                        fontSize = 24.sp,
-                                        lineHeight = 36.sp,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = verse.transliteration,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = verse.translation,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                Surface(
-                                    shape = MaterialTheme.shapes.medium,
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(
-                                        text = verse.reflection,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(12.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                1 -> {
-                    items(syncState.stories, key = { it.id }) { story ->
-                        var expanded by rememberSaveable(story.id) { mutableStateOf(true) }
-                        Card(
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { expanded = !expanded }
-                                .testTag("prophet_story_${story.id}"),
-                        ) {
-                            Column(modifier = Modifier.padding(18.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                        }
+                                        Spacer(Modifier.height(10.dp))
                                         Text(
-                                            text = story.prophetName,
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                        Text(
-                                            text = story.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                        )
-                                        Text(
-                                            text = story.quranRef,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.secondary,
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                        contentDescription = "Toggle story details",
-                                    )
-                                }
-
-                                AnimatedVisibility(visible = expanded) {
-                                    Column {
-                                        Spacer(Modifier.height(12.dp))
-                                        Text(
-                                            text = "The Trial",
+                                            text = verse.theme,
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.secondary,
-                                        )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = story.trialSummary,
-                                            style = MaterialTheme.typography.bodyMedium,
                                         )
                                         Spacer(Modifier.height(10.dp))
                                         Text(
-                                            text = "Patience & Allah's Mercy",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            text = verse.arabic,
+                                            style = MaterialTheme.typography.headlineSmall.copy(
+                                                fontSize = 24.sp,
+                                                lineHeight = 36.sp,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            textAlign = TextAlign.End,
+                                            modifier = Modifier.fillMaxWidth(),
                                         )
-                                        Spacer(Modifier.height(4.dp))
+                                        Spacer(Modifier.height(8.dp))
                                         Text(
-                                            text = story.patienceLesson,
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            text = verse.transliteration,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            text = verse.translation,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                         )
                                         Spacer(Modifier.height(10.dp))
                                         Surface(
                                             shape = MaterialTheme.shapes.medium,
-                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
                                             modifier = Modifier.fillMaxWidth(),
                                         ) {
-                                            Row(
+                                            Text(
+                                                text = verse.reflection,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.padding(12.dp),
-                                                verticalAlignment = Alignment.Top,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.AutoAwesome,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                                Spacer(Modifier.width(8.dp))
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        1 -> {
+                            items(syncState.stories, key = { it.id }) { story ->
+                                var expanded by rememberSaveable(story.id) { mutableStateOf(true) }
+                                Card(
+                                    shape = MaterialTheme.shapes.large,
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { expanded = !expanded }
+                                        .testTag("prophet_story_${story.id}"),
+                                ) {
+                                    Column(modifier = Modifier.padding(18.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = story.keyDuaOrVerse,
-                                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                                    text = story.prophetName,
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    color = MaterialTheme.colorScheme.primary,
                                                 )
+                                                Text(
+                                                    text = story.title,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                )
+                                                Text(
+                                                    text = story.quranRef,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.secondary,
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                                contentDescription = "Toggle story details",
+                                            )
+                                        }
+
+                                        AnimatedVisibility(visible = expanded) {
+                                            Column {
+                                                Spacer(Modifier.height(12.dp))
+                                                Text(
+                                                    text = "The Trial",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.secondary,
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    text = story.trialSummary,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                )
+                                                Spacer(Modifier.height(10.dp))
+                                                Text(
+                                                    text = "Patience & Allah's Mercy",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(
+                                                    text = story.patienceLesson,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                )
+                                                Spacer(Modifier.height(10.dp))
+                                                Surface(
+                                                    shape = MaterialTheme.shapes.medium,
+                                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(12.dp),
+                                                        verticalAlignment = Alignment.Top,
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.AutoAwesome,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text(
+                                                            text = story.keyDuaOrVerse,
+                                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                }
 
-                else -> {
-                    items(syncState.duas, key = { it.id }) { dua ->
-                        Card(
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(18.dp)) {
-                                StatusPill(
-                                    text = dua.occasion,
-                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    icon = Icons.Default.Favorite,
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                Text(dua.title, style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    text = dua.arabic,
-                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                        fontSize = 23.sp,
-                                        lineHeight = 36.sp,
-                                    ),
-                                    textAlign = TextAlign.End,
+                        else -> {
+                            items(syncState.duas, key = { it.id }) { dua ->
+                                Card(
+                                    shape = MaterialTheme.shapes.large,
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                                     modifier = Modifier.fillMaxWidth(),
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = dua.transliteration,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = dua.translation,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+                                ) {
+                                    Column(modifier = Modifier.padding(18.dp)) {
+                                        StatusPill(
+                                            text = dua.occasion,
+                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            icon = Icons.Default.Favorite,
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                        Text(dua.title, style = MaterialTheme.typography.titleMedium)
+                                        Spacer(Modifier.height(10.dp))
+                                        Text(
+                                            text = dua.arabic,
+                                            style = MaterialTheme.typography.headlineSmall.copy(
+                                                fontSize = 23.sp,
+                                                lineHeight = 36.sp,
+                                            ),
+                                            textAlign = TextAlign.End,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            text = dua.transliteration,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            text = dua.translation,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-        }
         }
     }
 }

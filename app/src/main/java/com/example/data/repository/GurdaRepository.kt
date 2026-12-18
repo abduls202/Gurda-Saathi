@@ -60,10 +60,17 @@ class GurdaRepository(private val db: GurdaSaathiDatabase) {
     suspend fun getAllMedicinesSnapshot(): List<MedicineEntity> = medicineDao.getAllSnapshot()
 
     suspend fun addLabResult(result: LabResultEntity): Long = labDao.insert(result)
+    suspend fun updateLabResult(result: LabResultEntity) = labDao.update(result)
     suspend fun deleteLabResult(id: Long) = labDao.deleteById(id)
 
     suspend fun addDialysisSession(session: DialysisSessionEntity): Long = dialysisDao.insert(session)
+    suspend fun updateDialysisSession(session: DialysisSessionEntity) = dialysisDao.update(session)
     suspend fun deleteDialysisSession(id: Long) = dialysisDao.deleteById(id)
+
+    suspend fun replaceMedicinesCache(medicines: List<MedicineEntity>) {
+        medicineDao.clearAll()
+        medicines.forEach { medicineDao.insert(it) }
+    }
 
     suspend fun saveMedicalHistory(history: MedicalHistoryEntity) {
         historyDao.upsert(history.copy(id = 1, updatedAtMillis = System.currentTimeMillis()))

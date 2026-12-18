@@ -1,0 +1,336 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidServerTimestamps(data) {
+      return data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !((key) in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumberRange(data, key, minVal, maxVal) {
+      return !((key) in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptIntRange(data, key, minVal, maxVal) {
+      return !((key) in data) || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.dailyFluidLimitMl is int && data.dailyFluidLimitMl >= 300 && data.dailyFluidLimitMl <= 4000 &&
+             data.monthlyBudget is number && data.monthlyBudget >= 0 && data.monthlyBudget <= 100000000 &&
+             data.allowanceCycle in ['WEEKLY', 'MONTHLY', 'YEARLY'] &&
+             data.allowanceAmount is number && data.allowanceAmount >= 0 && data.allowanceAmount <= 100000000 &&
+             data.nextAllowanceMillis is int && data.nextAllowanceMillis >= 0 &&
+             data.currencyCode is string && data.currencyCode.size() >= 1 && data.currencyCode.size() <= 10 &&
+             data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
+             (!('startupChimeEnabled' in data) || data.startupChimeEnabled is bool) &&
+             (!('notificationChimeEnabled' in data) || data.notificationChimeEnabled is bool) &&
+             (!('chimeVolume' in data) || (data.chimeVolume is number && data.chimeVolume >= 0 && data.chimeVolume <= 1)) &&
+             (!('hydrationReminderEnabled' in data) || data.hydrationReminderEnabled is bool) &&
+             (!('hydrationReminderHours' in data) || (data.hydrationReminderHours is int && data.hydrationReminderHours >= 1 && data.hydrationReminderHours <= 12));
+    }
+
+    function isValidMedicalHistory(data) {
+      return data.patientName is string && data.patientName.size() <= 120 &&
+             isOptString(data, 'age', 20) &&
+             isOptString(data, 'bloodGroup', 20) &&
+             data.ckdStage is string && data.ckdStage.size() <= 120 &&
+             data.dialysisType is string && data.dialysisType.size() <= 120 &&
+             isOptNumberRange(data, 'dryWeightKg', 0, 500) &&
+             data.accessType is string && data.accessType.size() <= 120 &&
+             isOptString(data, 'accessSite', 200) &&
+             isOptString(data, 'nephrologistName', 120) &&
+             isOptString(data, 'dialysisCenter', 160) &&
+             isOptString(data, 'allergies', 500) &&
+             isOptString(data, 'comorbidities', 500) &&
+             isOptString(data, 'emergencyContact', 200) &&
+             isOptString(data, 'notes', 2000) &&
+             data.updatedAtMillis is int && data.updatedAtMillis >= 0;
+    }
+
+    function isValidFluidEntry(data) {
+      return data.amountMl is int && data.amountMl >= 1 && data.amountMl <= 10000 &&
+             data.beverageType is string && data.beverageType.size() >= 1 && data.beverageType.size() <= 80 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.timestampMillis is int && data.timestampMillis >= 0;
+    }
+
+    function isValidMedicine(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.category in ['PILL', 'SYRUP', 'INJECTION'] &&
+             data.dosage is string && data.dosage.size() >= 1 && data.dosage.size() <= 120 &&
+             data.doctorName is string && data.doctorName.size() <= 120 &&
+             data.instructions is string && data.instructions.size() <= 300 &&
+             data.reminderHour is int && data.reminderHour >= 0 && data.reminderHour <= 23 &&
+             data.reminderMinute is int && data.reminderMinute >= 0 && data.reminderMinute <= 59 &&
+             data.reminderEnabled is bool &&
+             data.lastTakenDayKey is string && data.lastTakenDayKey.size() <= 20 &&
+             data.createdAtMillis is int && data.createdAtMillis >= 0;
+    }
+
+    function isValidLabResult(data) {
+      return data.testDateMillis is int && data.testDateMillis >= 0 &&
+             isOptNumberRange(data, 'creatinineMgDl', 0, 100) &&
+             isOptNumberRange(data, 'egfr', 0, 300) &&
+             isOptNumberRange(data, 'potassiumMeqL', 0, 20) &&
+             isOptNumberRange(data, 'sodiumMeqL', 50, 250) &&
+             isOptNumberRange(data, 'hemoglobinGDl', 0, 30) &&
+             isOptNumberRange(data, 'ureaMgDl', 0, 1000) &&
+             isOptNumberRange(data, 'calciumMgDl', 0, 30) &&
+             isOptNumberRange(data, 'phosphorusMgDl', 0, 30) &&
+             isOptNumberRange(data, 'albuminGDl', 0, 15) &&
+             isOptIntRange(data, 'systolicBp', 30, 320) &&
+             isOptIntRange(data, 'diastolicBp', 20, 220) &&
+             isOptNumberRange(data, 'weightKg', 0, 500) &&
+             data.labCenter is string && data.labCenter.size() <= 160 &&
+             data.notes is string && data.notes.size() <= 2000;
+    }
+
+    function isValidDialysisSession(data) {
+      return data.sessionDateMillis is int && data.sessionDateMillis >= 0 &&
+             data.machineModel is string && data.machineModel.size() >= 1 && data.machineModel.size() <= 120 &&
+             isOptIntRange(data, 'bloodFlowQb', 0, 1000) &&
+             isOptIntRange(data, 'dialysateFlowQd', 0, 2000) &&
+             isOptIntRange(data, 'ufGoalMl', 0, 20000) &&
+             isOptIntRange(data, 'ufRemovedMl', 0, 20000) &&
+             isOptIntRange(data, 'ufRateMlHr', 0, 10000) &&
+             isOptIntRange(data, 'arterialPressure', -600, 600) &&
+             isOptIntRange(data, 'venousPressure', -200, 600) &&
+             isOptIntRange(data, 'tmpPressure', -200, 800) &&
+             isOptNumberRange(data, 'conductivityMsCm', 5, 25) &&
+             isOptNumberRange(data, 'temperatureC', 30, 45) &&
+             isOptNumberRange(data, 'ktv', 0, 10) &&
+             isOptIntRange(data, 'durationMinutes', 0, 1440) &&
+             isOptNumberRange(data, 'preWeightKg', 0, 500) &&
+             isOptNumberRange(data, 'postWeightKg', 0, 500) &&
+             isOptIntRange(data, 'systolicBp', 30, 320) &&
+             isOptIntRange(data, 'diastolicBp', 20, 220) &&
+             data.rawOcrText is string && data.rawOcrText.size() <= 10000 &&
+             data.notes is string && data.notes.size() <= 2000;
+    }
+
+    function isValidExpense(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.category in ['DIALYSIS', 'FOOD', 'MEDICINE', 'LAB_TEST', 'DOCTOR_VISIT', 'TRANSPORT', 'ACCESS_CARE', 'OTHER'] &&
+             data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+             data.dateMillis is int && data.dateMillis >= 0 &&
+             data.notes is string && data.notes.size() <= 500;
+    }
+
+    function isValidSaving(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+             data.cycleType in ['WEEKLY', 'MONTHLY', 'YEARLY'] &&
+             data.dateMillis is int && data.dateMillis >= 0 &&
+             data.notes is string && data.notes.size() <= 500;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'dailyFluidLimitMl', 'monthlyBudget', 'allowanceCycle', 'allowanceAmount', 'nextAllowanceMillis', 'currencyCode', 'themeMode', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'dailyFluidLimitMl', 'monthlyBudget', 'allowanceCycle', 'allowanceAmount', 'nextAllowanceMillis', 'currencyCode', 'themeMode', 'startupChimeEnabled', 'notificationChimeEnabled', 'chimeVolume', 'hydrationReminderEnabled', 'hydrationReminderHours', 'createdAt', 'updatedAt']) &&
+                       isValidServerTimestamps(incoming()) &&
+                       isValidUserSettings(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserSettings(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'dailyFluidLimitMl', 'monthlyBudget', 'allowanceCycle', 'allowanceAmount',
+                         'nextAllowanceMillis', 'currencyCode', 'themeMode', 'startupChimeEnabled',
+                         'notificationChimeEnabled', 'chimeVolume', 'hydrationReminderEnabled',
+                         'hydrationReminderHours', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /medical_history/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(docId) &&
+                         incoming().keys().hasAll(['patientName', 'ckdStage', 'dialysisType', 'accessType', 'updatedAtMillis', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['patientName', 'age', 'bloodGroup', 'ckdStage', 'dialysisType', 'dryWeightKg', 'accessType', 'accessSite', 'nephrologistName', 'dialysisCenter', 'allergies', 'comorbidities', 'emergencyContact', 'notes', 'updatedAtMillis', 'createdAt', 'updatedAt']) &&
+                         isValidServerTimestamps(incoming()) &&
+                         isValidMedicalHistory(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(docId) &&
+                         isValidMedicalHistory(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['patientName', 'age', 'bloodGroup', 'ckdStage', 'dialysisType', 'dryWeightKg', 'accessType', 'accessSite', 'nephrologistName', 'dialysisCenter', 'allergies', 'comorbidities', 'emergencyContact', 'notes', 'updatedAtMillis', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(docId);
+      }
+
+      match /fluids/{fluidId} {
+        allow get: if isOwner(userId) && isValidId(fluidId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(fluidId) &&
+                         incoming().keys().hasAll(['amountMl', 'beverageType', 'notes', 'timestampMillis', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['amountMl', 'beverageType', 'notes', 'timestampMillis', 'createdAt', 'updatedAt']) &&
+                         isValidServerTimestamps(incoming()) &&
+                         isValidFluidEntry(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(fluidId) &&
+                         isValidFluidEntry(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['amountMl', 'beverageType', 'notes', 'timestampMillis', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(fluidId);
+      }
+
+      match /medicines/{medicineId} {
+        allow get: if isOwner(userId) && isValidId(medicineId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(medicineId) &&
+                         incoming().keys().hasAll(['name', 'category', 'dosage', 'doctorName', 'instructions', 'reminderHour', 'reminderMinute', 'reminderEnabled', 'lastTakenDayKey', 'createdAtMillis', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'category', 'dosage', 'doctorName', 'instructions', 'reminderHour', 'reminderMinute', 'reminderEnabled', 'lastTakenDayKey', 'createdAtMillis', 'createdAt', 'updatedAt']) &&
+                         isValidServerTimestamps(incoming()) &&
+                         isValidMedicine(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(medicineId) &&
+                         isValidMedicine(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().createdAtMillis == existing().createdAtMillis &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['lastTakenDayKey', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['reminderEnabled', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'dosage', 'doctorName', 'instructions', 'reminderHour', 'reminderMinute', 'reminderEnabled', 'lastTakenDayKey', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(medicineId);
+      }
+
+      match /labs/{labId} {
+        allow get: if isOwner(userId) && isValidId(labId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(labId) &&
+                         incoming().keys().hasAll(['testDateMillis', 'labCenter', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['testDateMillis', 'creatinineMgDl', 'egfr', 'potassiumMeqL', 'sodiumMeqL', 'hemoglobinGDl', 'ureaMgDl', 'calciumMgDl', 'phosphorusMgDl', 'albuminGDl', 'systolicBp', 'diastolicBp', 'weightKg', 'labCenter', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidServerTimestamps(incoming()) &&
+                         isValidLabResult(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(labId) &&
+                         isValidLabResult(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['testDateMillis', 'creatinineMgDl', 'egfr', 'potassiumMeqL', 'sodiumMeqL', 'hemoglobinGDl', 'ureaMgDl', 'calciumMgDl', 'phosphorusMgDl', 'albuminGDl', 'systolicBp', 'diastolicBp', 'weightKg', 'labCenter', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(labId);
+      }
+
+      match /dialysis_sessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         incoming().keys().hasAll(['sessionDateMillis', 'machineModel', 'rawOcrText', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['sessionDateMillis', 'machineModel', 'bloodFlowQb', 'dialysateFlowQd', 'ufGoalMl', 'ufRemovedMl', 'ufRateMlHr', 'arterialPressure', 'venousPressure', 'tmpPressure', 'conductivityMsCm', 'temperatureC', 'ktv', 'durationMinutes', 'preWeightKg', 'postWeightKg', 'systolicBp', 'diastolicBp', 'rawOcrText', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidServerTimestamps(incoming()) &&
+                         isValidDialysisSession(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         isValidDialysisSession(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['sessionDateMillis', 'machineModel', 'bloodFlowQb', 'dialysateFlowQd', 'ufGoalMl', 'ufRemovedMl', 'ufRateMlHr', 'arterialPressure', 'venousPressure', 'tmpPressure', 'conductivityMsCm', 'temperatureC', 'ktv', 'durationMinutes', 'preWeightKg', 'postWeightKg', 'systolicBp', 'diastolicBp', 'rawOcrText', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         incoming().keys().hasAll(['title', 'category', 'amount', 'dateMillis', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'category', 'amount', 'dateMillis', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidServerTimestamps(incoming()) &&
+                         isValidExpense(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidExpense(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amount', 'dateMillis', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+
+      match /savings/{savingId} {
+        allow get: if isOwner(userId) && isValidId(savingId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(savingId) &&
+                         incoming().keys().hasAll(['title', 'amount', 'cycleType', 'dateMillis', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'amount', 'cycleType', 'dateMillis', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidServerTimestamps(incoming()) &&
+                         isValidSaving(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(savingId) &&
+                         isValidSaving(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'amount', 'cycleType', 'dateMillis', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(savingId);
+      }
+    }
+  }
+}

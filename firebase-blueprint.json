@@ -1,0 +1,205 @@
+{
+  "entities": {
+    "UserSettingsProfile": {
+      "title": "User Settings Profile",
+      "description": "Synced patient preferences, daily fluid allowance, budget cycle, and chime settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "dailyFluidLimitMl": { "type": "integer" },
+        "monthlyBudget": { "type": "number" },
+        "allowanceCycle": { "type": "string", "enum": ["WEEKLY", "MONTHLY", "YEARLY"] },
+        "allowanceAmount": { "type": "number" },
+        "nextAllowanceMillis": { "type": "integer" },
+        "currencyCode": { "type": "string" },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
+        "startupChimeEnabled": { "type": "boolean" },
+        "notificationChimeEnabled": { "type": "boolean" },
+        "chimeVolume": { "type": "number" },
+        "hydrationReminderEnabled": { "type": "boolean" },
+        "hydrationReminderHours": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "dailyFluidLimitMl", "monthlyBudget", "allowanceCycle", "allowanceAmount", "nextAllowanceMillis", "currencyCode", "themeMode", "createdAt", "updatedAt"]
+    },
+    "MedicalHistory": {
+      "title": "Medical History",
+      "description": "Patient kidney & dialysis clinical profile used across visits and PDF exports.",
+      "type": "object",
+      "properties": {
+        "patientName": { "type": "string" },
+        "age": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "ckdStage": { "type": "string" },
+        "dialysisType": { "type": "string" },
+        "dryWeightKg": { "type": "number" },
+        "accessType": { "type": "string" },
+        "accessSite": { "type": "string" },
+        "nephrologistName": { "type": "string" },
+        "dialysisCenter": { "type": "string" },
+        "allergies": { "type": "string" },
+        "comorbidities": { "type": "string" },
+        "emergencyContact": { "type": "string" },
+        "notes": { "type": "string" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["patientName", "ckdStage", "dialysisType", "accessType", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "FluidEntry": {
+      "title": "Fluid Intake Entry",
+      "description": "Logged daily beverage intake in mL.",
+      "type": "object",
+      "properties": {
+        "amountMl": { "type": "integer" },
+        "beverageType": { "type": "string" },
+        "notes": { "type": "string" },
+        "timestampMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["amountMl", "beverageType", "notes", "timestampMillis", "createdAt", "updatedAt"]
+    },
+    "Medicine": {
+      "title": "Medicine Prescription",
+      "description": "Prescribed pill, syrup, or injection with alarm schedule.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["PILL", "SYRUP", "INJECTION"] },
+        "dosage": { "type": "string" },
+        "doctorName": { "type": "string" },
+        "instructions": { "type": "string" },
+        "reminderHour": { "type": "integer" },
+        "reminderMinute": { "type": "integer" },
+        "reminderEnabled": { "type": "boolean" },
+        "lastTakenDayKey": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "dosage", "doctorName", "instructions", "reminderHour", "reminderMinute", "reminderEnabled", "lastTakenDayKey", "createdAtMillis", "createdAt", "updatedAt"]
+    },
+    "LabResult": {
+      "title": "Lab Result Panel",
+      "description": "Renal laboratory values and vitals.",
+      "type": "object",
+      "properties": {
+        "testDateMillis": { "type": "integer" },
+        "creatinineMgDl": { "type": "number" },
+        "egfr": { "type": "number" },
+        "potassiumMeqL": { "type": "number" },
+        "sodiumMeqL": { "type": "number" },
+        "hemoglobinGDl": { "type": "number" },
+        "ureaMgDl": { "type": "number" },
+        "calciumMgDl": { "type": "number" },
+        "phosphorusMgDl": { "type": "number" },
+        "albuminGDl": { "type": "number" },
+        "systolicBp": { "type": "integer" },
+        "diastolicBp": { "type": "integer" },
+        "weightKg": { "type": "number" },
+        "labCenter": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["testDateMillis", "labCenter", "notes", "createdAt", "updatedAt"]
+    },
+    "DialysisSession": {
+      "title": "Dialysis Session",
+      "description": "Captured or manually entered hemodialysis machine telemetry & weights.",
+      "type": "object",
+      "properties": {
+        "sessionDateMillis": { "type": "integer" },
+        "machineModel": { "type": "string" },
+        "bloodFlowQb": { "type": "integer" },
+        "dialysateFlowQd": { "type": "integer" },
+        "ufGoalMl": { "type": "integer" },
+        "ufRemovedMl": { "type": "integer" },
+        "ufRateMlHr": { "type": "integer" },
+        "arterialPressure": { "type": "integer" },
+        "venousPressure": { "type": "integer" },
+        "tmpPressure": { "type": "integer" },
+        "conductivityMsCm": { "type": "number" },
+        "temperatureC": { "type": "number" },
+        "ktv": { "type": "number" },
+        "durationMinutes": { "type": "integer" },
+        "preWeightKg": { "type": "number" },
+        "postWeightKg": { "type": "number" },
+        "systolicBp": { "type": "integer" },
+        "diastolicBp": { "type": "integer" },
+        "rawOcrText": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionDateMillis", "machineModel", "rawOcrText", "notes", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Care Expense",
+      "description": "Medical, food, dialysis, or transport expense entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["DIALYSIS", "FOOD", "MEDICINE", "LAB_TEST", "DOCTOR_VISIT", "TRANSPORT", "ACCESS_CARE", "OTHER"] },
+        "amount": { "type": "number" },
+        "dateMillis": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "amount", "dateMillis", "notes", "createdAt", "updatedAt"]
+    },
+    "SavingsEntry": {
+      "title": "Savings Jar Entry",
+      "description": "Allowance or side-savings deposit entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "amount": { "type": "number" },
+        "cycleType": { "type": "string", "enum": ["WEEKLY", "MONTHLY", "YEARLY"] },
+        "dateMillis": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "amount", "cycleType", "dateMillis", "notes", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettingsProfile" },
+      "description": "Per-user synced app preferences and fluid/budget limits."
+    },
+    "/users/{userId}/medical_history/{docId}": {
+      "schema": { "$ref": "#/entities/MedicalHistory" },
+      "description": "User-scoped medical history profile."
+    },
+    "/users/{userId}/fluids/{fluidId}": {
+      "schema": { "$ref": "#/entities/FluidEntry" },
+      "description": "User-scoped fluid intake logs."
+    },
+    "/users/{userId}/medicines/{medicineId}": {
+      "schema": { "$ref": "#/entities/Medicine" },
+      "description": "User-scoped medicines and reminder schedules."
+    },
+    "/users/{userId}/labs/{labId}": {
+      "schema": { "$ref": "#/entities/LabResult" },
+      "description": "User-scoped lab result panels."
+    },
+    "/users/{userId}/dialysis_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/DialysisSession" },
+      "description": "User-scoped dialysis machine OCR & manual sessions."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "User-scoped care & food expense ledger."
+    },
+    "/users/{userId}/savings/{savingId}": {
+      "schema": { "$ref": "#/entities/SavingsEntry" },
+      "description": "User-scoped savings jar deposits."
+    }
+  }
+}
