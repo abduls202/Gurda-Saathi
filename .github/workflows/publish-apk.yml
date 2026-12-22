@@ -14,6 +14,8 @@ jobs:
   publish-apk:
     name: Build, Validate and Publish Android APKs
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -81,6 +83,9 @@ jobs:
       - name: Set up Gradle caching
         if: steps.check.outputs.need_build == 'true'
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          validate-wrappers: true
 
       - name: Build signed Release and Debug APKs
         if: steps.check.outputs.need_build == 'true'
@@ -201,6 +206,17 @@ jobs:
             exit 1
           fi
 
+      - name: Upload APKs as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gurda-saathi-apks-${{ github.run_number }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            apk-distribution/app-release.apk
+            apk-distribution/app-release.apk.sha256
+            apk-distribution/app-debug.apk
+            apk-distribution/app-debug.apk.sha256
+
       - name: Create GitHub Release with APK assets
         id: release
         env:
@@ -222,26 +238,55 @@ jobs:
             fi
           done
 
-          RELEASE_URL=$(gh release create "$RELEASE_TAG" \
-            "${ASSETS[@]}" \
-            --repo "${{ github.repository }}" \
-            --target "${{ github.sha }}" \
-            --title "$RELEASE_TITLE" \
-            --notes-file /tmp/release_notes.md \
-            --latest)
+          if gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; updating assets..."
+            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" \
+              --repo "${{ github.repository }}" \
+              --clobber
+            gh release edit "$RELEASE_TAG" \
+              --repo "${{ github.repository }}" \
+              --title "$RELEASE_TITLE" \
+              --notes-file /tmp/release_notes.md \
+              --latest
+          else
+            if ! gh release create "$RELEASE_TAG" \
+              "${ASSETS[@]}" \
+              --repo "${{ github.repository }}" \
+              --target "${{ github.sha }}" \
+              --title "$RELEASE_TITLE" \
+              --notes-file /tmp/release_notes.md \
+              --latest; then
+              echo "::error::Failed to create GitHub Release. Check Settings -> Actions -> General -> Workflow permissions and ensure 'Read and write permissions' is enabled."
+              exit 1
+            fi
+          fi
 
-          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-          echo "release_url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
+          RELEASE_URL=$(gh release view "$RELEASE_TAG" \
+            --repo "${{ github.repository }}" \
+            --json url \
+            --jq '.url' 2>/dev/null | head -n 1 || true)
+          if [ -z "$RELEASE_URL" ]; then
+            RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/$RELEASE_TAG"
+          fi
+
+          printf 'tag=%s\n' "$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          printf 'release_url=%s\n' "$RELEASE_URL" >> "$GITHUB_OUTPUT"
 
       - name: Write job summary
+        if: always() && steps.validate.outcome == 'success'
         run: |
           RELEASE_URL_DIRECT="https://github.com/${{ github.repository }}/releases/latest/download/app-release.apk"
           DEBUG_URL_DIRECT="https://github.com/${{ github.repository }}/releases/latest/download/app-debug.apk"
           {
-            printf '%s\n' "## APK Release Published"
+            printf '%s\n' "## APK Build Summary"
             printf '\n'
-            printf '%s\n' "- **Release Tag:** \`${{ steps.release.outputs.tag }}\`"
-            printf '%s\n' "- **GitHub Release Page:** ${{ steps.release.outputs.release_url }}"
-            printf '%s\n' "- **Direct Release APK URL:** $RELEASE_URL_DIRECT"
-            printf '%s\n' "- **Direct Debug APK URL:** $DEBUG_URL_DIRECT"
+            if [ "${{ steps.release.outcome }}" = "success" ]; then
+              printf '%s\n' "- **Release Tag:** \`${{ steps.release.outputs.tag }}\`"
+              printf '%s\n' "- **GitHub Release Page:** ${{ steps.release.outputs.release_url }}"
+              printf '%s\n' "- **Direct Release APK URL:** $RELEASE_URL_DIRECT"
+              printf '%s\n' "- **Direct Debug APK URL:** $DEBUG_URL_DIRECT"
+            else
+              printf '%s\n' "- **Workflow Artifacts:** Uploaded successfully (see Artifacts section on this run)."
+              printf '%s\n' "- **GitHub Release:** Failed — verify **Settings -> Actions -> General -> Workflow permissions** is set to **Read and write permissions**."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
