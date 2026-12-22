@@ -88,6 +88,7 @@ jobs:
           validate-wrappers: true
 
       - name: Build signed Release and Debug APKs
+        id: build
         if: steps.check.outputs.need_build == 'true'
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -102,28 +103,38 @@ jobs:
 
           if [ ! -f "debug.keystore" ]; then
             if [ -f "debug.keystore.base64" ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -noprompt \
-                -keystore debug.keystore \
-                -storetype PKCS12 \
-                -alias androiddebugkey \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -storepass android \
-                -keypass android \
-                -dname "CN=Android Debug, O=Android, C=US"
+              tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
             fi
+          fi
+          if [ ! -s "debug.keystore" ] || ! keytool -list -keystore debug.keystore -alias androiddebugkey -storepass android >/dev/null 2>&1; then
+            echo "::warning::debug.keystore missing or invalid; regenerating a temporary debug keystore."
+            rm -f debug.keystore
+            keytool -genkeypair -noprompt \
+              -keystore debug.keystore \
+              -storetype PKCS12 \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=Android Debug, O=Android, C=US"
           fi
 
           RELEASE_KS="$RUNNER_TEMP/release-upload.jks"
           rm -f "$RELEASE_KS"
           if [ -n "${RELEASE_KEYSTORE_BASE64:-}" ] && [ -n "${RELEASE_STORE_PASSWORD:-}" ]; then
             echo "Using repository secret release keystore."
-            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RELEASE_KS"
+            if ! printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RELEASE_KS"; then
+              echo "::error::Failed to base64-decode RELEASE_KEYSTORE_BASE64 secret."
+              exit 1
+            fi
             RELEASE_PW="$RELEASE_STORE_PASSWORD"
             RELEASE_KEY_PW="${RELEASE_KEY_PASSWORD:-$RELEASE_STORE_PASSWORD}"
+            if ! keytool -list -keystore "$RELEASE_KS" -alias upload -storepass "$RELEASE_PW" >/dev/null 2>&1; then
+              echo "::error::RELEASE_KEYSTORE_BASE64 validation failed. Verify the password and ensure the key alias is 'upload'."
+              exit 1
+            fi
           else
             echo "::warning::No RELEASE_KEYSTORE_BASE64 secret configured; generating an ephemeral upload keystore. Configure secrets for consistent update signatures and Google Sign-In on release builds."
             RELEASE_PW="$(openssl rand -hex 16)"
@@ -140,19 +151,36 @@ jobs:
               -dname "CN=Gurda Saathi, OU=Mobile, O=Gurda Saathi, L=Karachi, ST=Sindh, C=PK"
           fi
 
+          export KEYSTORE_PATH="$RELEASE_KS"
+          export STORE_PASSWORD="$RELEASE_PW"
+          export KEY_PASSWORD="$RELEASE_KEY_PW"
+
           chmod +x ./gradlew
-          GRADLE_JVM="-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+          GRADLE_JVM="-Xmx2560m -XX:MaxMetaspaceSize=640m -Dfile.encoding=UTF-8"
+          mkdir -p /tmp/gradle-build-logs
 
-          echo "=== Building Release and Debug APKs ==="
-          KEYSTORE_PATH="$RELEASE_KS" \
-          STORE_PASSWORD="$RELEASE_PW" \
-          KEY_PASSWORD="$RELEASE_KEY_PW" \
-          ./gradlew :app:assembleRelease :app:assembleDebug \
+          echo "=== Building Release APK ==="
+          if ! ./gradlew :app:assembleRelease \
             -x lintVitalRelease -x lintVitalAnalyzeRelease \
-            --max-workers=2 \
+            --no-parallel --no-configuration-cache --max-workers=2 \
             -Dorg.gradle.jvmargs="$GRADLE_JVM" \
-            --stacktrace
+            --stacktrace 2>&1 | tee /tmp/gradle-build-logs/release.log; then
+            echo "::error::Release APK build failed. See /tmp/gradle-build-logs/release.log artifact or step logs above."
+            rm -f "$RELEASE_KS"
+            exit 1
+          fi
 
+          echo "=== Building Debug APK ==="
+          if ! ./gradlew :app:assembleDebug \
+            --no-parallel --no-configuration-cache --max-workers=2 \
+            -Dorg.gradle.jvmargs="$GRADLE_JVM" \
+            --stacktrace 2>&1 | tee /tmp/gradle-build-logs/debug.log; then
+            echo "::error::Debug APK build failed. See /tmp/gradle-build-logs/debug.log artifact or step logs above."
+            rm -f "$RELEASE_KS"
+            exit 1
+          fi
+
+          ./gradlew --stop || true
           rm -f "$RELEASE_KS"
 
           mkdir -p apk-distribution
@@ -163,6 +191,14 @@ jobs:
             sha256sum app-release.apk > app-release.apk.sha256
             sha256sum app-debug.apk > app-debug.apk.sha256
           )
+
+      - name: Upload Gradle build logs on failure
+        if: failure() && steps.build.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-logs-${{ github.run_number }}-${{ github.run_attempt }}
+          if-no-files-found: ignore
+          path: /tmp/gradle-build-logs/*.log
 
       - name: Validate APKs and SHA-256 checksums
         id: validate
