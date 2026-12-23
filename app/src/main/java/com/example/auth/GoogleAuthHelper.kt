@@ -58,9 +58,9 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    val clientId = if (resId != 0) context.getString(resId) else ""
+    if (clientId.isBlank()) {
         onUnauthenticated()
         return
     }
@@ -105,9 +105,9 @@ fun onGoogleSignInClicked(
         onAuthError("Unable to launch Google Sign-In without an Activity context.")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    val clientId = if (resId != 0) context.getString(resId) else ""
+    if (clientId.isBlank()) {
         onAuthError("Google Sign-In configuration missing: default_web_client_id not found.")
         return
     }
@@ -128,13 +128,25 @@ fun onGoogleSignInClicked(
                 onAuthError("Unexpected credential type returned by Google Sign-In.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val detail = (e.errorMessage?.toString() ?: e.message ?: "").trim()
+            Log.w("Auth", "Google Sign-In cancelled/rejected: $detail", e)
+            val looksLikeConfigError = listOf(
+                "28444", "developer", "console", "configuration", "config",
+                "sha", "fingerprint", "reauth", "unregistered", "mismatch",
+            ).any { detail.contains(it, ignoreCase = true) }
+            if (looksLikeConfigError) {
+                onAuthError(
+                    "Google Sign-In rejected this APK's signing key. Install the debug APK from Releases or register your release keystore SHA-1 in Firebase."
+                )
+            } else {
+                onAuthCancelled()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Google Sign-In failed. Please try again.")
+            val detail = e.localizedMessage?.takeIf { it.isNotBlank() }
+            onAuthError(detail ?: "Google Sign-In failed. Please try again.")
         }
     }
 }

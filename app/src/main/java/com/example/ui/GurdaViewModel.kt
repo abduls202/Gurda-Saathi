@@ -15,26 +15,17 @@ import com.example.data.local.MedicineEntity
 import com.example.data.local.SavingsEntryEntity
 import com.example.data.preferences.AppSettings
 import com.example.data.preferences.SettingsPreferences
-import com.example.data.remote.FirestoreCloudRepository
-import com.example.data.remote.UiState
 import com.example.data.repository.FullReportSnapshot
+import com.example.data.repository.GurdaRepository
 import com.example.export.PdfReportGenerator
 import com.example.notifications.MedicineAlarmScheduler
 import com.example.notifications.NotificationHelper
 import com.example.security.PinSecurityHelper
-import com.google.firebase.firestore.FirebaseFirestoreException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,14 +37,9 @@ sealed interface UiEvent {
 
 class GurdaViewModel(
     private val app: Application,
-    private val cloudRepo: FirestoreCloudRepository,
+    private val repo: GurdaRepository,
     private val prefs: SettingsPreferences,
-    val currentUserId: String,
-    val currentUserEmail: String?,
 ) : ViewModel() {
-
-    private val _cloudSyncError = MutableStateFlow<String?>(null)
-    val cloudSyncError: StateFlow<String?> = _cloudSyncError.asStateFlow()
 
     val settings: StateFlow<AppSettings> = prefs.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -61,254 +47,256 @@ class GurdaViewModel(
         initialValue = AppSettings(),
     )
 
-    private fun <T> Flow<T>.observeAsUiState(label: String): StateFlow<UiState<T>> =
-        this.map<T, UiState<T>> { UiState.Success(it) }
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                val rootError = firestoreError ?: error
-                Log.w(TAG, "Error observing $label", rootError)
-                val msg = rootError.localizedMessage ?: "Failed to sync $label"
-                _cloudSyncError.value = msg
-                emit(UiState.Error(msg))
-            }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-                initialValue = UiState.Loading,
-            )
-
-    private fun <T> Flow<List<T>>.observeListSafe(label: String): StateFlow<List<T>> =
-        this.catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val rootError = firestoreError ?: error
-            Log.w(TAG, "Error observing $label", rootError)
-            _cloudSyncError.value = rootError.localizedMessage ?: "Cloud sync warning ($label)"
-            emit(emptyList())
-        }.stateIn(
+    val todayFluids: StateFlow<List<FluidEntryEntity>> =
+        repo.observeTodayFluids().stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
             initialValue = emptyList(),
         )
 
-    val todayFluids: StateFlow<List<FluidEntryEntity>> =
-        cloudRepo.observeTodayFluids(currentUserId).observeListSafe("todayFluids")
-
     val allFluids: StateFlow<List<FluidEntryEntity>> =
-        cloudRepo.observeAllFluids(currentUserId).observeListSafe("allFluids")
+        repo.observeAllFluids().stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = emptyList(),
+        )
 
     val medicines: StateFlow<List<MedicineEntity>> =
-        cloudRepo.observeMedicines(currentUserId)
-            .onEach { meds -> cloudRepo.syncMedicinesToLocalCache(meds) }
-            .observeListSafe("medicines")
+        repo.observeMedicines().stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = emptyList(),
+        )
 
     val labs: StateFlow<List<LabResultEntity>> =
-        cloudRepo.observeLabs(currentUserId).observeListSafe("labs")
+        repo.observeLabs().stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = emptyList(),
+        )
 
     val dialysisSessions: StateFlow<List<DialysisSessionEntity>> =
-        cloudRepo.observeDialysisSessions(currentUserId).observeListSafe("dialysisSessions")
-
-    val dialysisSessionsState: StateFlow<UiState<List<DialysisSessionEntity>>> =
-        cloudRepo.observeDialysisSessions(currentUserId).observeAsUiState("dialysisSessions")
+        repo.observeDialysisSessions().stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = emptyList(),
+        )
 
     val medicalHistory: StateFlow<MedicalHistoryEntity?> =
-        cloudRepo.observeMedicalHistory(currentUserId)
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                val rootError = firestoreError ?: error
-                Log.w(TAG, "Error observing medicalHistory", rootError)
-                _cloudSyncError.value = rootError.localizedMessage ?: "Cloud sync warning"
-                emit(null)
-            }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-                initialValue = null,
-            )
+        repo.observeMedicalHistory().stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = null,
+        )
 
     val expenses: StateFlow<List<ExpenseEntity>> =
-        cloudRepo.observeExpenses(currentUserId).observeListSafe("expenses")
+        repo.observeExpenses().stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = emptyList(),
+        )
 
     val savingsEntries: StateFlow<List<SavingsEntryEntity>> =
-        cloudRepo.observeSavings(currentUserId).observeListSafe("savings")
+        repo.observeSavings().stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = emptyList(),
+        )
 
     private val _events = MutableSharedFlow<UiEvent>()
     val events = _events.asSharedFlow()
-
-    init {
-        viewModelScope.launch {
-            cloudRepo.syncInitialStateOnSignIn(currentUserId)
-                .onFailure { err ->
-                    _cloudSyncError.value = err.localizedMessage
-                }
-        }
-    }
-
-    fun dismissCloudError() {
-        _cloudSyncError.value = null
-    }
 
     // Fluid actions
     fun addFluid(amountMl: Int, beverageType: String, notes: String = "") {
         if (amountMl <= 0) return
         viewModelScope.launch {
-            cloudRepo.addFluidEntry(currentUserId, amountMl, beverageType, notes)
-                .onSuccess { _events.emit(UiEvent.ShowMessage("Logged $amountMl mL ($beverageType)")) }
-                .onFailure { emitFailure("save fluid log", it) }
+            runCatching {
+                repo.addFluidEntry(amountMl, beverageType, notes)
+                syncAutoBackupIfConfigured()
+            }.onSuccess {
+                _events.emit(UiEvent.ShowMessage("Logged $amountMl mL ($beverageType)"))
+            }.onFailure { emitFailure("save fluid log", it) }
         }
     }
 
     fun deleteFluid(id: Long) {
         viewModelScope.launch {
-            cloudRepo.deleteFluidEntry(currentUserId, id)
-                .onFailure { emitFailure("delete fluid entry", it) }
+            runCatching {
+                repo.deleteFluidEntry(id)
+                syncAutoBackupIfConfigured()
+            }.onFailure { emitFailure("delete fluid entry", it) }
         }
     }
 
     // Medicine actions
     fun saveMedicine(medicine: MedicineEntity) {
         viewModelScope.launch {
-            cloudRepo.saveMedicine(currentUserId, medicine)
-                .onSuccess { saved ->
-                    MedicineAlarmScheduler.scheduleMedicine(app, saved)
-                    _events.emit(UiEvent.ShowMessage("Saved ${saved.name} & updated alarm"))
+            runCatching {
+                val savedId = if (medicine.id == 0L) {
+                    repo.saveMedicine(medicine)
+                } else {
+                    repo.updateMedicine(medicine)
+                    medicine.id
                 }
-                .onFailure { emitFailure("save medicine", it) }
+                val saved = medicine.copy(id = savedId)
+                MedicineAlarmScheduler.scheduleMedicine(app, saved)
+                syncAutoBackupIfConfigured()
+                saved
+            }.onSuccess { saved ->
+                _events.emit(UiEvent.ShowMessage("Saved ${saved.name} & updated alarm"))
+            }.onFailure { emitFailure("save medicine", it) }
         }
     }
 
     fun markMedicineTakenToday(id: Long) {
         viewModelScope.launch {
-            cloudRepo.markMedicineTakenToday(currentUserId, id)
-                .onSuccess { _events.emit(UiEvent.ShowMessage("Marked dose as taken today")) }
-                .onFailure { emitFailure("mark medicine taken", it) }
+            runCatching {
+                repo.markMedicineTakenToday(id)
+                syncAutoBackupIfConfigured()
+            }.onSuccess {
+                _events.emit(UiEvent.ShowMessage("Marked dose as taken today"))
+            }.onFailure { emitFailure("mark medicine taken", it) }
         }
     }
 
     fun toggleMedicineReminder(medicine: MedicineEntity, enabled: Boolean) {
         viewModelScope.launch {
-            cloudRepo.toggleMedicineReminder(currentUserId, medicine.id, enabled)
-                .onSuccess {
-                    if (enabled) {
-                        MedicineAlarmScheduler.scheduleMedicine(app, medicine.copy(reminderEnabled = true))
-                    } else {
-                        MedicineAlarmScheduler.cancelMedicine(app, medicine.id)
-                    }
+            runCatching {
+                repo.toggleMedicineReminder(medicine.id, enabled)
+                if (enabled) {
+                    MedicineAlarmScheduler.scheduleMedicine(app, medicine.copy(reminderEnabled = true))
+                } else {
+                    MedicineAlarmScheduler.cancelMedicine(app, medicine.id)
                 }
-                .onFailure { emitFailure("update medicine reminder", it) }
+                syncAutoBackupIfConfigured()
+            }.onFailure { emitFailure("update medicine reminder", it) }
         }
     }
 
     fun deleteMedicine(id: Long) {
         viewModelScope.launch {
-            MedicineAlarmScheduler.cancelMedicine(app, id)
-            cloudRepo.deleteMedicine(currentUserId, id)
-                .onSuccess { _events.emit(UiEvent.ShowMessage("Medicine removed")) }
-                .onFailure { emitFailure("delete medicine", it) }
+            runCatching {
+                MedicineAlarmScheduler.cancelMedicine(app, id)
+                repo.deleteMedicine(id)
+                syncAutoBackupIfConfigured()
+            }.onSuccess {
+                _events.emit(UiEvent.ShowMessage("Medicine removed"))
+            }.onFailure { emitFailure("delete medicine", it) }
         }
     }
 
     // Lab actions
     fun addLabResult(result: LabResultEntity) {
         viewModelScope.launch {
-            cloudRepo.addLabResult(currentUserId, result)
-                .onSuccess { _events.emit(UiEvent.ShowMessage("Lab result saved to cloud")) }
-                .onFailure { emitFailure("save lab result", it) }
+            runCatching {
+                repo.addLabResult(result)
+                syncAutoBackupIfConfigured()
+            }.onSuccess {
+                _events.emit(UiEvent.ShowMessage("Lab result saved"))
+            }.onFailure { emitFailure("save lab result", it) }
         }
     }
 
     fun deleteLabResult(id: Long) {
         viewModelScope.launch {
-            cloudRepo.deleteLabResult(currentUserId, id)
-                .onFailure { emitFailure("delete lab result", it) }
+            runCatching {
+                repo.deleteLabResult(id)
+                syncAutoBackupIfConfigured()
+            }.onFailure { emitFailure("delete lab result", it) }
         }
     }
 
     // Dialysis session actions
     fun addDialysisSession(session: DialysisSessionEntity) {
         viewModelScope.launch {
-            cloudRepo.addDialysisSession(currentUserId, session)
-                .onSuccess { _events.emit(UiEvent.ShowMessage("Dialysis session saved to cloud")) }
-                .onFailure { emitFailure("save dialysis session", it) }
+            runCatching {
+                repo.addDialysisSession(session)
+                syncAutoBackupIfConfigured()
+            }.onSuccess {
+                _events.emit(UiEvent.ShowMessage("Dialysis session saved"))
+            }.onFailure { emitFailure("save dialysis session", it) }
         }
     }
 
     fun updateDialysisSession(session: DialysisSessionEntity) {
         viewModelScope.launch {
-            cloudRepo.updateDialysisSession(currentUserId, session)
-                .onSuccess { _events.emit(UiEvent.ShowMessage("Dialysis session updated")) }
-                .onFailure { emitFailure("update dialysis session", it) }
+            runCatching {
+                repo.updateDialysisSession(session)
+                syncAutoBackupIfConfigured()
+            }.onSuccess {
+                _events.emit(UiEvent.ShowMessage("Dialysis session updated"))
+            }.onFailure { emitFailure("update dialysis session", it) }
         }
     }
 
     fun deleteDialysisSession(id: Long) {
         viewModelScope.launch {
-            cloudRepo.deleteDialysisSession(currentUserId, id)
-                .onSuccess { _events.emit(UiEvent.ShowMessage("Dialysis session deleted")) }
-                .onFailure { emitFailure("delete dialysis session", it) }
+            runCatching {
+                repo.deleteDialysisSession(id)
+                syncAutoBackupIfConfigured()
+            }.onSuccess {
+                _events.emit(UiEvent.ShowMessage("Dialysis session deleted"))
+            }.onFailure { emitFailure("delete dialysis session", it) }
         }
     }
 
     // Medical history
     fun saveMedicalHistory(history: MedicalHistoryEntity) {
         viewModelScope.launch {
-            cloudRepo.saveMedicalHistory(currentUserId, history)
-                .onSuccess { _events.emit(UiEvent.ShowMessage("Medical history updated")) }
-                .onFailure { emitFailure("save medical history", it) }
+            runCatching {
+                repo.saveMedicalHistory(history)
+                syncAutoBackupIfConfigured()
+            }.onSuccess {
+                _events.emit(UiEvent.ShowMessage("Medical history updated"))
+            }.onFailure { emitFailure("save medical history", it) }
         }
     }
 
     // Expenses & Savings
     fun addExpense(expense: ExpenseEntity) {
         viewModelScope.launch {
-            cloudRepo.addExpense(currentUserId, expense)
-                .onSuccess { _events.emit(UiEvent.ShowMessage("Expense recorded")) }
-                .onFailure { emitFailure("save expense", it) }
+            runCatching {
+                repo.addExpense(expense)
+                syncAutoBackupIfConfigured()
+            }.onSuccess {
+                _events.emit(UiEvent.ShowMessage("Expense recorded"))
+            }.onFailure { emitFailure("save expense", it) }
         }
     }
 
     fun deleteExpense(id: Long) {
         viewModelScope.launch {
-            cloudRepo.deleteExpense(currentUserId, id)
-                .onFailure { emitFailure("delete expense", it) }
+            runCatching {
+                repo.deleteExpense(id)
+                syncAutoBackupIfConfigured()
+            }.onFailure { emitFailure("delete expense", it) }
         }
     }
 
     fun addSavingsEntry(entry: SavingsEntryEntity) {
         viewModelScope.launch {
-            cloudRepo.addSavingsEntry(currentUserId, entry)
-                .onSuccess { _events.emit(UiEvent.ShowMessage("Saved to ${entry.cycleType.lowercase()} savings jar")) }
-                .onFailure { emitFailure("save entry", it) }
+            runCatching {
+                repo.addSavingsEntry(entry)
+                syncAutoBackupIfConfigured()
+            }.onSuccess {
+                _events.emit(UiEvent.ShowMessage("Saved to ${entry.cycleType.lowercase()} savings jar"))
+            }.onFailure { emitFailure("save entry", it) }
         }
     }
 
     fun deleteSavingsEntry(id: Long) {
         viewModelScope.launch {
-            cloudRepo.deleteSavingsEntry(currentUserId, id)
-                .onFailure { emitFailure("delete saving", it) }
+            runCatching {
+                repo.deleteSavingsEntry(id)
+                syncAutoBackupIfConfigured()
+            }.onFailure { emitFailure("delete saving", it) }
         }
     }
 
-    // Settings (persisted locally + synced to Firestore /users/{uid})
-    private fun pushSettingsToCloud() {
-        viewModelScope.launch {
-            val snap = prefs.getSnapshot()
-            cloudRepo.saveSettingsProfile(currentUserId, snap)
-        }
-    }
-
+    // Settings
     fun setDailyFluidLimit(limitMl: Int) {
         viewModelScope.launch {
             prefs.setDailyFluidLimit(limitMl)
-            pushSettingsToCloud()
             _events.emit(UiEvent.ShowMessage("Daily fluid limit updated to $limitMl mL"))
         }
     }
@@ -316,7 +304,6 @@ class GurdaViewModel(
     fun setMonthlyBudget(amount: Double) {
         viewModelScope.launch {
             prefs.setMonthlyBudget(amount)
-            pushSettingsToCloud()
             _events.emit(UiEvent.ShowMessage("Monthly budget saved"))
         }
     }
@@ -324,23 +311,16 @@ class GurdaViewModel(
     fun setAllowanceConfig(cycle: String, amount: Double, nextAllowanceMillis: Long) {
         viewModelScope.launch {
             prefs.setAllowanceConfig(cycle, amount, nextAllowanceMillis)
-            pushSettingsToCloud()
             _events.emit(UiEvent.ShowMessage("Updated ${cycle.lowercase()} allowance"))
         }
     }
 
     fun setCurrencyCode(code: String) {
-        viewModelScope.launch {
-            prefs.setCurrencyCode(code)
-            pushSettingsToCloud()
-        }
+        viewModelScope.launch { prefs.setCurrencyCode(code) }
     }
 
     fun setThemeMode(mode: String) {
-        viewModelScope.launch {
-            prefs.setThemeMode(mode)
-            pushSettingsToCloud()
-        }
+        viewModelScope.launch { prefs.setThemeMode(mode) }
     }
 
     fun setFingerprintLockEnabled(enabled: Boolean) {
@@ -375,24 +355,15 @@ class GurdaViewModel(
     }
 
     fun setStartupChimeEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            prefs.setStartupChimeEnabled(enabled)
-            pushSettingsToCloud()
-        }
+        viewModelScope.launch { prefs.setStartupChimeEnabled(enabled) }
     }
 
     fun setNotificationChimeEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            prefs.setNotificationChimeEnabled(enabled)
-            pushSettingsToCloud()
-        }
+        viewModelScope.launch { prefs.setNotificationChimeEnabled(enabled) }
     }
 
     fun setChimeVolume(volume: Float) {
-        viewModelScope.launch {
-            prefs.setChimeVolume(volume)
-            pushSettingsToCloud()
-        }
+        viewModelScope.launch { prefs.setChimeVolume(volume) }
     }
 
     fun setHydrationReminder(enabled: Boolean, hours: Int? = null) {
@@ -404,7 +375,6 @@ class GurdaViewModel(
                 enabled = current.hydrationReminderEnabled,
                 intervalHours = current.hydrationReminderHours,
             )
-            pushSettingsToCloud()
         }
     }
 
@@ -422,15 +392,7 @@ class GurdaViewModel(
     fun exportClinicalPdf() {
         viewModelScope.launch {
             try {
-                val snapshot = FullReportSnapshot(
-                    history = medicalHistory.value,
-                    fluids = allFluids.value,
-                    medicines = medicines.value,
-                    labs = labs.value,
-                    dialysisSessions = dialysisSessions.value,
-                    expenses = expenses.value,
-                    savingsEntries = savingsEntries.value,
-                )
+                val snapshot = withContext(Dispatchers.IO) { repo.getFullReportData() }
                 val uri = withContext(Dispatchers.IO) {
                     PdfReportGenerator.generateClinicalReportPdf(
                         context = app,
@@ -445,26 +407,57 @@ class GurdaViewModel(
         }
     }
 
-    // Offline JSON backup & cloud-backed restore
+    // Auto-backup file (lives outside private app storage, survives uninstall)
+    fun enableAutoBackupFile(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                runCatching {
+                    val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    app.contentResolver.takePersistableUriPermission(uri, flags)
+                }
+                prefs.setAutoBackupUri(uri.toString())
+                writeJsonToUriInternal(uri)
+                _events.emit(UiEvent.ShowMessage("Auto-backup enabled & saved safely"))
+            } catch (e: Exception) {
+                _events.emit(UiEvent.ShowMessage("Could not enable auto-backup: ${e.localizedMessage}"))
+            }
+        }
+    }
+
+    fun disableAutoBackupFile() {
+        viewModelScope.launch {
+            prefs.setAutoBackupUri("")
+            _events.emit(UiEvent.ShowMessage("Auto-backup file detached"))
+        }
+    }
+
+    private suspend fun syncAutoBackupIfConfigured() {
+        val uriString = prefs.getSnapshot().autoBackupUri
+        if (uriString.isBlank()) return
+        runCatching {
+            writeJsonToUriInternal(Uri.parse(uriString))
+        }.onFailure { err ->
+            Log.w(TAG, "Auto-backup write skipped: ${err.message}")
+        }
+    }
+
+    private suspend fun writeJsonToUriInternal(uri: Uri) {
+        withContext(Dispatchers.IO) {
+            val json = repo.exportBackupJson()
+            app.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                out.write(json.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: throw IllegalStateException("Could not open backup file for writing")
+            prefs.updateLastBackupTimestamp(System.currentTimeMillis())
+        }
+    }
+
+    // Manual JSON backup & restore
     fun writeBackupToUri(uri: Uri) {
         viewModelScope.launch {
             try {
-                val snapshot = FullReportSnapshot(
-                    history = medicalHistory.value,
-                    fluids = allFluids.value,
-                    medicines = medicines.value,
-                    labs = labs.value,
-                    dialysisSessions = dialysisSessions.value,
-                    expenses = expenses.value,
-                    savingsEntries = savingsEntries.value,
-                )
-                withContext(Dispatchers.IO) {
-                    val json = cloudRepo.buildBackupJson(snapshot)
-                    app.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(json.toByteArray(Charsets.UTF_8))
-                    }
-                    prefs.updateLastBackupTimestamp(System.currentTimeMillis())
-                }
+                writeJsonToUriInternal(uri)
                 _events.emit(UiEvent.ShowMessage("Backup exported successfully"))
             } catch (e: Exception) {
                 _events.emit(UiEvent.ShowMessage("Backup export failed: ${e.localizedMessage}"))
@@ -481,13 +474,15 @@ class GurdaViewModel(
                         ?.use { it.readText() }
                         ?: throw IllegalStateException("Could not read backup file")
                 }
-                cloudRepo.importBackupJsonToCloud(currentUserId, raw)
-                    .onSuccess { count ->
-                        _events.emit(UiEvent.ShowMessage("Restored $count records to your cloud account"))
-                    }
-                    .onFailure { err ->
-                        emitFailure("restore backup", err)
-                    }
+                val count = withContext(Dispatchers.IO) {
+                    repo.importBackupJson(raw)
+                }
+                val meds = withContext(Dispatchers.IO) { repo.getAllMedicinesSnapshot() }
+                meds.filter { it.reminderEnabled }.forEach {
+                    MedicineAlarmScheduler.scheduleMedicine(app, it)
+                }
+                syncAutoBackupIfConfigured()
+                _events.emit(UiEvent.ShowMessage("Restored $count records from backup"))
             } catch (e: Exception) {
                 _events.emit(UiEvent.ShowMessage("Restore failed: ${e.localizedMessage}"))
             }
@@ -496,7 +491,7 @@ class GurdaViewModel(
 
     private suspend fun emitFailure(action: String, error: Throwable) {
         val msg = error.localizedMessage ?: "Could not $action"
-        _cloudSyncError.value = msg
+        Log.w(TAG, "Failed to $action", error)
         _events.emit(UiEvent.ShowMessage("Unable to $action: $msg"))
     }
 

@@ -37,6 +37,7 @@ data class AppSettings(
     val hydrationReminderEnabled: Boolean = false,
     val hydrationReminderHours: Int = 3,
     val lastBackupTimestampMillis: Long = 0L,
+    val autoBackupUri: String = "",
 ) {
     val hasPinConfigured: Boolean
         get() = pinHash.isNotBlank() && pinSalt.isNotBlank()
@@ -78,6 +79,7 @@ class SettingsPreferences(private val context: Context) {
         val HYDRATION_REMINDER = booleanPreferencesKey("hydration_reminder")
         val HYDRATION_HOURS = intPreferencesKey("hydration_hours")
         val LAST_BACKUP = stringPreferencesKey("last_backup_ms")
+        val AUTO_BACKUP_URI = stringPreferencesKey("auto_backup_uri")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -102,6 +104,7 @@ class SettingsPreferences(private val context: Context) {
             hydrationReminderEnabled = prefs[Keys.HYDRATION_REMINDER] ?: false,
             hydrationReminderHours = prefs[Keys.HYDRATION_HOURS] ?: 3,
             lastBackupTimestampMillis = prefs[Keys.LAST_BACKUP]?.toLongOrNull() ?: 0L,
+            autoBackupUri = prefs[Keys.AUTO_BACKUP_URI] ?: "",
         )
     }
 
@@ -180,6 +183,10 @@ class SettingsPreferences(private val context: Context) {
 
     suspend fun updateLastBackupTimestamp(millis: Long) {
         context.dataStore.edit { it[Keys.LAST_BACKUP] = millis.toString() }
+    }
+
+    suspend fun setAutoBackupUri(uri: String) {
+        context.dataStore.edit { it[Keys.AUTO_BACKUP_URI] = uri }
     }
 
     suspend fun isCloudMigrationDone(uid: String): Boolean {

@@ -118,26 +118,11 @@ jobs:
           fi
 
           if [ ! -s "app/google-services.json" ]; then
-            echo "::error::Missing app/google-services.json. Push app/google-services.json to this repository or add its contents as a GitHub Actions secret named GOOGLE_SERVICES_JSON."
-            exit 1
-          fi
-
-          if ! python3 - << 'PY'
-          import json, sys
-          with open("app/google-services.json", "r", encoding="utf-8") as f:
-              data = json.load(f)
-          clients = data.get("client", [])
-          has_web_client = any(
-              any(oc.get("client_type") == 3 and oc.get("client_id") for oc in c.get("oauth_client", []))
-              for c in clients
-          )
-          if not has_web_client:
-              print("::error::app/google-services.json is missing an oauth_client with client_type 3 (required to generate R.string.default_web_client_id). Push the updated app/google-services.json from AI Studio or update the GOOGLE_SERVICES_JSON secret.")
-              sys.exit(1)
-          print("app/google-services.json validated (OAuth Web Client ID present).")
-          PY
-          then
-            exit 1
+            echo "::warning::app/google-services.json not present; continuing build without Firebase config since the app runs offline with no sign-in required."
+          else
+            if ! python3 -c 'import json; d=json.load(open("app/google-services.json")); print("app/google-services.json validated (clients:", len(d.get("client", [])), ")")'; then
+              echo "::warning::app/google-services.json could not be parsed as JSON; continuing build."
+            fi
           fi
 
           if [ ! -f "debug.keystore" ]; then

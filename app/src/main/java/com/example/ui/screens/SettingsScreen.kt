@@ -27,10 +27,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
@@ -79,8 +78,6 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
-    userEmail: String?,
-    onSignOut: () -> Unit,
     onSetFingerprintLock: (Boolean) -> Unit,
     onSetPinCode: (String) -> Unit,
     onSetPinLockEnabled: (Boolean) -> Unit,
@@ -99,13 +96,14 @@ fun SettingsScreen(
     onExportPdf: () -> Unit,
     onExportBackup: (Uri) -> Unit,
     onRestoreBackup: (Uri) -> Unit,
+    onEnableAutoBackup: (Uri) -> Unit,
+    onDisableAutoBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val biometricStatus = remember { BiometricHelper.checkAvailability(context) }
     val canExactAlarms = remember { MedicineAlarmScheduler.canScheduleExactAlarms(context) }
     var showPinSetupDialog by remember { mutableStateOf(false) }
-    var showSignOutDialog by remember { mutableStateOf(false) }
 
     var fluidLimitInput by remember(settings.dailyFluidLimitMl) {
         mutableStateOf(settings.dailyFluidLimitMl.toString())
@@ -118,6 +116,12 @@ fun SettingsScreen(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri != null) onExportBackup(uri)
+    }
+
+    val autoBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) onEnableAutoBackup(uri)
     }
 
     val restoreBackupLauncher = rememberLauncherForActivityResult(
@@ -457,38 +461,51 @@ fun SettingsScreen(
                 if (settings.lastBackupTimestampMillis > 0L) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Last exported backup: ${dateFmt.format(Date(settings.lastBackupTimestampMillis))}",
+                        text = "Last saved backup: ${dateFmt.format(Date(settings.lastBackupTimestampMillis))}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Spacer(Modifier.height(10.dp))
+                val hasAutoBackup = settings.autoBackupUri.isNotBlank()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = { autoBackupLauncher.launch("GurdaSaathi_AutoBackup.json") },
+                        modifier = Modifier.weight(1f).testTag("settings_auto_backup_button"),
+                    ) {
+                        Text(
+                            text = if (hasAutoBackup) "Change Auto-Backup File" else "Set Auto-Backup File",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (hasAutoBackup) {
+                        OutlinedButton(
+                            onClick = onDisableAutoBackup,
+                            modifier = Modifier.testTag("settings_disable_auto_backup_button"),
+                        ) {
+                            Text("Turn Off")
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.CloudDone,
+                        imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Cloud Sync Active (${userEmail ?: "Google Account"}). Your records stay safely backed up across app reinstalls & updates.",
+                        text = if (hasAutoBackup) {
+                            "Auto-Backup Active + Android Auto Backup enabled. Every change updates your backup file outside the app so you can restore anytime after reinstalling."
+                        } else {
+                            "Offline storage (no sign-in needed) with Android Auto Backup enabled. For guaranteed recovery after uninstalling, tap Set Auto-Backup File to keep an auto-updated copy in Downloads or Google Drive."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = { showSignOutDialog = true },
-                    modifier = Modifier.fillMaxWidth().testTag("settings_sign_out_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Logout,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Sign Out of Google Account")
                 }
             }
         }
@@ -538,31 +555,6 @@ fun SettingsScreen(
             onSave = { newPin ->
                 onSetPinCode(newPin)
                 showPinSetupDialog = false
-            },
-        )
-    }
-
-    if (showSignOutDialog) {
-        AlertDialog(
-            onDismissRequest = { showSignOutDialog = false },
-            title = { Text("Sign Out?") },
-            text = {
-                Text(
-                    text = "Your data remains safely stored in Google Cloud (${userEmail ?: "your account"}). You can sign back in anytime to restore everything.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showSignOutDialog = false
-                        onSignOut()
-                    },
-                    modifier = Modifier.testTag("confirm_sign_out_button"),
-                ) { Text("Sign Out") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSignOutDialog = false }) { Text("Cancel") }
             },
         )
     }

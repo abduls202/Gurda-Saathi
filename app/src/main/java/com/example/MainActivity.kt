@@ -58,15 +58,12 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,7 +81,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.credentials.CredentialManager
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,12 +89,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.audio.ChimePlayer
-import com.example.auth.authStateFlow
-import com.example.auth.signOut
 import com.example.data.local.GurdaSaathiDatabase
 import com.example.data.preferences.AppSettings
 import com.example.data.preferences.SettingsPreferences
-import com.example.data.remote.FirestoreCloudRepository
 import com.example.data.repository.GurdaRepository
 import com.example.notifications.NotificationHelper
 import com.example.security.BiometricAvailability
@@ -107,7 +100,6 @@ import com.example.ui.GurdaViewModel
 import com.example.ui.UiEvent
 import com.example.ui.components.AdMobAdaptiveBanner
 import com.example.ui.components.AdMobInterstitialManager
-import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BiometricLockScreen
 import com.example.ui.screens.BudgetScreen
 import com.example.ui.screens.CareHubScreen
@@ -118,9 +110,6 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StartupSplashScreen
 import com.example.ui.theme.GurdaSaathiTheme
 import com.google.android.gms.ads.MobileAds
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -164,14 +153,8 @@ class MainActivity : FragmentActivity() {
             val settingsFromPrefs by prefs.settingsFlow.collectAsStateWithLifecycle(
                 initialValue = AppSettings(),
             )
-            val currentUser by Firebase.auth.authStateFlow().collectAsStateWithLifecycle(
-                initialValue = Firebase.auth.currentUser,
-            )
             var showSplash by rememberSaveable { mutableStateOf(true) }
             var startupChimePlayed by rememberSaveable { mutableStateOf(false) }
-
-            val credentialManager = remember(this) { CredentialManager.create(this) }
-            val rootScope = rememberCoroutineScope()
 
             LaunchedEffect(showSplash, settingsFromPrefs.startupChimeEnabled) {
                 if (showSplash && !startupChimePlayed) {
@@ -187,49 +170,30 @@ class MainActivity : FragmentActivity() {
                     LaunchedEffect(Unit) { interceptVolumeDownForOcr = false }
                     StartupSplashScreen(onFinished = { showSplash = false })
                 } else {
-                    val user = currentUser
-                    if (user == null) {
-                        LaunchedEffect(Unit) { interceptVolumeDownForOcr = false }
-                        AuthScreen(onAuthSuccess = {})
-                    } else {
-                        key(user.uid) {
-                            val vm: GurdaViewModel = viewModel(
-                                key = user.uid,
-                                factory = viewModelFactory {
-                                    initializer {
-                                        val app = checkNotNull(
-                                            this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
-                                        )
-                                        val db = FirebaseFirestore.getInstance(
-                                            app.getString(R.string.firestore_database_id)
-                                        )
-                                        val localRepo = GurdaRepository(GurdaSaathiDatabase.getInstance(app))
-                                        val userPrefs = SettingsPreferences(app)
-                                        GurdaViewModel(
-                                            app = app,
-                                            cloudRepo = FirestoreCloudRepository(db, localRepo, userPrefs),
-                                            prefs = userPrefs,
-                                            currentUserId = user.uid,
-                                            currentUserEmail = user.email,
-                                        )
-                                    }
-                                },
-                            )
-                            GurdaSaathiRoot(
-                                activity = this@MainActivity,
-                                viewModel = vm,
-                                userEmail = user.email,
-                                onSignOut = {
-                                    interceptVolumeDownForOcr = false
-                                    signOut(credentialManager, rootScope) {}
-                                },
-                                startOnCare = startOnCare,
-                                initialCareTab = initialCareTab,
-                                ocrCaptureSignal = ocrVolumeCaptureSignal,
-                                onUpdateInterceptVolumeDown = { interceptVolumeDownForOcr = it },
-                            )
-                        }
-                    }
+                    val vm: GurdaViewModel = viewModel(
+                        factory = viewModelFactory {
+                            initializer {
+                                val app = checkNotNull(
+                                    this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]
+                                )
+                                val localRepo = GurdaRepository(GurdaSaathiDatabase.getInstance(app))
+                                val userPrefs = SettingsPreferences(app)
+                                GurdaViewModel(
+                                    app = app,
+                                    repo = localRepo,
+                                    prefs = userPrefs,
+                                )
+                            }
+                        },
+                    )
+                    GurdaSaathiRoot(
+                        activity = this@MainActivity,
+                        viewModel = vm,
+                        startOnCare = startOnCare,
+                        initialCareTab = initialCareTab,
+                        ocrCaptureSignal = ocrVolumeCaptureSignal,
+                        onUpdateInterceptVolumeDown = { interceptVolumeDownForOcr = it },
+                    )
                 }
             }
         }
@@ -257,8 +221,6 @@ class MainActivity : FragmentActivity() {
 private fun GurdaSaathiRoot(
     activity: FragmentActivity,
     viewModel: GurdaViewModel,
-    userEmail: String?,
-    onSignOut: () -> Unit,
     startOnCare: Boolean,
     initialCareTab: Int,
     ocrCaptureSignal: Int,
@@ -274,10 +236,9 @@ private fun GurdaSaathiRoot(
     val history by viewModel.medicalHistory.collectAsStateWithLifecycle()
     val expenses by viewModel.expenses.collectAsStateWithLifecycle()
     val savingsEntries by viewModel.savingsEntries.collectAsStateWithLifecycle()
-    val cloudSyncError by viewModel.cloudSyncError.collectAsStateWithLifecycle()
 
-    var lockEvaluated by rememberSaveable(viewModel.currentUserId) { mutableStateOf(false) }
-    var isUnlocked by rememberSaveable(viewModel.currentUserId) { mutableStateOf(false) }
+    var lockEvaluated by rememberSaveable { mutableStateOf(false) }
+    var isUnlocked by rememberSaveable { mutableStateOf(false) }
     var biometricError by remember { mutableStateOf<String?>(null) }
 
     var activeTab by rememberSaveable {
@@ -295,8 +256,8 @@ private fun GurdaSaathiRoot(
         contract = ActivityResultContracts.RequestPermission(),
     ) { _ -> }
 
-    // Request POST_NOTIFICATIONS cleanly after sign-in
-    LaunchedEffect(viewModel.currentUserId) {
+    // Request POST_NOTIFICATIONS cleanly once on Android 13+
+    LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
@@ -585,44 +546,6 @@ private fun GurdaSaathiRoot(
                         .fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    cloudSyncError?.let { errMsg ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CloudOff,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = errMsg,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                TextButton(onClick = viewModel::dismissCloudError) {
-                                    Text("Dismiss")
-                                }
-                            }
-                        }
-                    }
-
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -632,8 +555,6 @@ private fun GurdaSaathiRoot(
                         if (showingSettings) {
                             SettingsScreen(
                                 settings = settings,
-                                userEmail = userEmail,
-                                onSignOut = onSignOut,
                                 onSetFingerprintLock = viewModel::setFingerprintLockEnabled,
                                 onSetPinCode = viewModel::setPinCode,
                                 onSetPinLockEnabled = viewModel::setPinLockEnabled,
@@ -656,6 +577,8 @@ private fun GurdaSaathiRoot(
                                 onExportPdf = viewModel::exportClinicalPdf,
                                 onExportBackup = viewModel::writeBackupToUri,
                                 onRestoreBackup = viewModel::restoreBackupFromUri,
+                                onEnableAutoBackup = viewModel::enableAutoBackupFile,
+                                onDisableAutoBackup = viewModel::disableAutoBackupFile,
                             )
                         } else {
                             HorizontalPager(
