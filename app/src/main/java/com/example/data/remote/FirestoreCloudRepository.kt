@@ -561,7 +561,7 @@ class FirestoreCloudRepository(
                 "notes" to result.notes.trim().take(2000),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp(),
-            ).filterValues { it != null } as Map<String, Any>
+            ).entries.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
             subCol(uid, "labs").document(docId).set(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -624,7 +624,7 @@ class FirestoreCloudRepository(
                 "notes" to session.notes.trim().take(2000),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp(),
-            ).filterValues { it != null } as Map<String, Any>
+            ).entries.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
             subCol(uid, "dialysis_sessions").document(docId).set(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -737,7 +737,7 @@ class FirestoreCloudRepository(
                     "updatedAtMillis" to updatedMs,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
-                ).filterValues { it != null } as Map<String, Any>
+                ).entries.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
                 docRef.set(payload).await()
             }
             Result.success(Unit)

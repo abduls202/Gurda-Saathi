@@ -65,7 +65,7 @@ fun AdMobAdaptiveBanner(
                 AdView(context).apply {
                     this.adUnitId = adUnitId
                     setAdSize(
-                        AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
+                        AdSize.getLargeAnchoredAdaptiveBannerAdSize(
                             context,
                             adWidthDp,
                         )
