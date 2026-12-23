@@ -94,11 +94,50 @@ jobs:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           set -euo pipefail
 
           if [ ! -f ".env" ] && [ -f ".env.example" ]; then
             cp .env.example .env
+          fi
+
+          WROTE_GS_FROM_SECRET=0
+          cleanup_secrets() {
+            rm -f "${RELEASE_KS:-}"
+            if [ "${WROTE_GS_FROM_SECRET:-0}" -eq 1 ]; then
+              rm -f app/google-services.json
+            fi
+          }
+          trap cleanup_secrets EXIT
+
+          if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+            echo "Writing app/google-services.json from GOOGLE_SERVICES_JSON secret."
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            WROTE_GS_FROM_SECRET=1
+          fi
+
+          if [ ! -s "app/google-services.json" ]; then
+            echo "::error::Missing app/google-services.json. Push app/google-services.json to this repository or add its contents as a GitHub Actions secret named GOOGLE_SERVICES_JSON."
+            exit 1
+          fi
+
+          if ! python3 - << 'PY'
+          import json, sys
+          with open("app/google-services.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          clients = data.get("client", [])
+          has_web_client = any(
+              any(oc.get("client_type") == 3 and oc.get("client_id") for oc in c.get("oauth_client", []))
+              for c in clients
+          )
+          if not has_web_client:
+              print("::error::app/google-services.json is missing an oauth_client with client_type 3 (required to generate R.string.default_web_client_id). Push the updated app/google-services.json from AI Studio or update the GOOGLE_SERVICES_JSON secret.")
+              sys.exit(1)
+          print("app/google-services.json validated (OAuth Web Client ID present).")
+          PY
+          then
+            exit 1
           fi
 
           if [ ! -f "debug.keystore" ]; then
@@ -156,27 +195,44 @@ jobs:
           export KEY_PASSWORD="$RELEASE_KEY_PW"
 
           chmod +x ./gradlew
-          GRADLE_JVM="-Xmx2560m -XX:MaxMetaspaceSize=640m -Dfile.encoding=UTF-8"
+          GRADLE_JVM="-Xmx3584m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
           mkdir -p /tmp/gradle-build-logs
+
+          print_gradle_failure() {
+            local LABEL="$1"
+            local LOG_FILE="$2"
+            echo "=== ${LABEL} FAILURE SUMMARY ==="
+            {
+              grep -nE '^(> Task .* FAILED|e: |FAILURE:|BUILD FAILED|Caused by:|Execution failed for task)' "$LOG_FILE" || true
+              echo "--- Context around FAILURE ---"
+              grep -A 25 -E '^FAILURE:|^Execution failed for task' "$LOG_FILE" | head -n 60 || true
+            } | tee /tmp/gradle-build-logs/summary.txt
+            {
+              printf '%s\n' "## ${LABEL} Build Failure"
+              printf '%s\n' '```text'
+              cat /tmp/gradle-build-logs/summary.txt
+              printf '%s\n' '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
 
           echo "=== Building Release APK ==="
           if ! ./gradlew :app:assembleRelease \
             -x lintVitalRelease -x lintVitalAnalyzeRelease \
-            --no-parallel --no-configuration-cache --max-workers=2 \
+            --no-parallel --no-configuration-cache --no-build-cache --max-workers=2 \
             -Dorg.gradle.jvmargs="$GRADLE_JVM" \
-            --stacktrace 2>&1 | tee /tmp/gradle-build-logs/release.log; then
-            echo "::error::Release APK build failed. See /tmp/gradle-build-logs/release.log artifact or step logs above."
-            rm -f "$RELEASE_KS"
+            2>&1 | tee /tmp/gradle-build-logs/release.log; then
+            print_gradle_failure "Release APK" /tmp/gradle-build-logs/release.log
+            echo "::error::Release APK build failed. See FAILURE SUMMARY above or /tmp/gradle-build-logs/release.log artifact."
             exit 1
           fi
 
           echo "=== Building Debug APK ==="
           if ! ./gradlew :app:assembleDebug \
-            --no-parallel --no-configuration-cache --max-workers=2 \
+            --no-parallel --no-configuration-cache --no-build-cache --max-workers=2 \
             -Dorg.gradle.jvmargs="$GRADLE_JVM" \
-            --stacktrace 2>&1 | tee /tmp/gradle-build-logs/debug.log; then
-            echo "::error::Debug APK build failed. See /tmp/gradle-build-logs/debug.log artifact or step logs above."
-            rm -f "$RELEASE_KS"
+            2>&1 | tee /tmp/gradle-build-logs/debug.log; then
+            print_gradle_failure "Debug APK" /tmp/gradle-build-logs/debug.log
+            echo "::error::Debug APK build failed. See FAILURE SUMMARY above or /tmp/gradle-build-logs/debug.log artifact."
             exit 1
           fi
 
